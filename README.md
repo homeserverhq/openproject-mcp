@@ -20,7 +20,7 @@ with full CRUD, workflow, and relationship management.
   and maximize context window efficiency.
 - **🚀 Efficient Gets** — GET responses return only commonly used fields by
   default. Full objects are available via an `include_all_fields` flag.
-- **🧪 Comprehensive Testing** — 152 automated tests covering all tool
+- **🧪 Comprehensive Testing** — 159 automated tests covering all tool
   domains, run via the test runner pipeline.
 - **🏷️ Tool Annotations** — All tools expose standard MCP ToolAnnotations hints (readOnlyHint, destructiveHint, idempotentHint, openWorldHint). The tags field carries grouping metadata (basic/primary/advanced + openproject).
 
@@ -29,6 +29,7 @@ with full CRUD, workflow, and relationship management.
 | Variable | Required | Description |
 |----------|----------|-------------|
 | `OPENPROJECT_BASE_URL` | Yes | Docker-internal URL of the OpenProject API (e.g. `http://openproject-web:8080`). |
+| `OPENPROJECT_PUBLIC_URL` | Yes | External client-facing URL of your OpenProject instance (e.g. `https://openproject.example.com`). When set, certain tools apply this base URL to the response. Falls back to `OPENPROJECT_BASE_URL` if unset. |
 | `MCP_SERVER_PORT` | Yes | Port number the MCP server listens on |
 | `ALLOW_ALL_AGGREGATE` | No | When `true`, aggregate listing tools honor the `include_all_fields` parameter. When `false` (default), the parameter is silently forced to `False` for aggregate list operations. |
 | `IS_STATEFUL` | No | When `true`, uses stateful Streamable HTTP with session tracking. When `false` (default), uses stateless mode. |
@@ -43,6 +44,7 @@ with full CRUD, workflow, and relationship management.
 3. Run the server:
     ```bash
     export OPENPROJECT_BASE_URL=http://openproject-web:8080
+    export OPENPROJECT_PUBLIC_URL=https://openproject.example.com
     export MCP_SERVER_PORT=80
     python -m src.main
     ```
@@ -55,8 +57,10 @@ Build and run the server using Docker:
 docker build -t openproject-mcp:latest .
 docker run -d --name openproject-mcp \
     -e OPENPROJECT_BASE_URL="http://openproject-web:8080" \
+    -e OPENPROJECT_PUBLIC_URL="https://openproject.example.com" \
     -e MCP_SERVER_PORT=80 \
     -e ALLOW_ALL_AGGREGATE=false \
+    -p 80:80 \
     openproject-mcp:latest
 ```
 
