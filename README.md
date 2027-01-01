@@ -29,7 +29,7 @@ with full CRUD, workflow, and relationship management.
 | Variable | Required | Description |
 |----------|----------|-------------|
 | `OPENPROJECT_BASE_URL` | Yes | Docker-internal URL of the OpenProject API (e.g. `http://openproject-web:8080`). |
-| `OPENPROJECT_PUBLIC_URL` | Yes | Public origin (scheme + host[:port], optional path prefix) used for client-facing URLs; implemented on every server and defaults to `OPENPROJECT_BASE_URL` when unset (e.g. `https://openproject.example.com`). |
+| `OPENPROJECT_PUBLIC_URL` | Yes | External client-facing URL of your OpenProject instance (e.g. `https://openproject.example.com`). When set, certain tools apply this base URL to the response. Falls back to `OPENPROJECT_BASE_URL` if unset. |
 | `MCP_SERVER_PORT` | Yes | Port number the MCP server listens on |
 | `ALLOW_ALL_AGGREGATE` | No | When `true`, aggregate listing tools honor the `include_all_fields` parameter. When `false` (default), the parameter is silently forced to `False` for aggregate list operations. |
 | `IS_STATEFUL` | No | When `true`, uses stateful Streamable HTTP with session tracking. When `false` (default), uses stateless mode. |
