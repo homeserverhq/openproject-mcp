@@ -684,12 +684,20 @@ async def async_main() -> None:
     tr.check_ok(await session.call_tool("list_emoji_reactions", {"activity_id": act_id}), "list emoji", "list_emoji_reactions")
 
     future = (datetime.now(timezone.utc) + timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%S+00:00")
+    reminder_note = make_name("reminder")
     rr = tr.check_ok(await session.call_tool("create_reminder", {
-        "work_package_id": wpid, "remind_at": future, "note_text": make_name("reminder"),
+        "work_package_id": wpid, "remind_at": future, "note_text": reminder_note,
     }), "create reminder", "create_reminder")
     rrid_create = extract_content(rr).get("id")
 
-    rrid = rrid_create
+    rl = await session.call_tool("list_reminders", {"page_size": 100})
+    matched_reminder = find_match(extract_content(rl), "note", reminder_note)
+    rrid = matched_reminder.get("id") if isinstance(matched_reminder, dict) else None
+    if rrid is None:
+        tr.f("GET-read reminder ID from list_reminders", "list_reminders",
+             is_error(rl) or f"created reminder note {reminder_note!r} not found in list_reminders")
+        rrid = rrid_create
+
     tr.check_ok(await session.call_tool("update_reminder", {
         "id": rrid, "note_text": make_name("reminder-upd"),
     }), "update reminder", "update_reminder")
@@ -717,9 +725,16 @@ async def async_main() -> None:
     gnp = tr.check_ok(await session.call_tool("get_work_package_by_id", {"id": nwid_create}), "get notif WP", "get_work_package_by_id")
     nwid = extract_content(gnp).get("id") or nwid_create
 
-    await asyncio.sleep(8)
+    deadline = asyncio.get_running_loop().time() + 30.0
+    nid_r: dict[str, Any] = {}
+    while True:
+        nid_r = await session.call_tool("list_notifications", {})
+        nid = None if is_error(nid_r) else get_first_id(extract_content(nid_r))
+        if nid is not None or asyncio.get_running_loop().time() >= deadline:
+            break
+        await asyncio.sleep(1.0)
 
-    nid_r = tr.check_ok(await session.call_tool("list_notifications", {}), "list notifications", "list_notifications")
+    nid_r = tr.check_ok(nid_r, "list notifications", "list_notifications")
     nid = get_first_id(extract_content(nid_r))
     tr.check_ok(await session.call_tool("get_notification_by_id", {"id": nid}), "get notification", "get_notification_by_id")
     tr.check_ok(await session.call_tool("delete_work_package", {"id": nwid}), "delete notif WP", "delete_work_package")

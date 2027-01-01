@@ -49,38 +49,38 @@ def date_duration_datetime_classes(sc: Scenario) -> None:
             require(is_date_only(str(value)), f"version {key} is not date-only: {value!r}")
     sc.expect_error("reject datetime in version start_date", "update_version", {
         "id": int(version_id), "start_date": "2026-06-22T00:00:00Z",
-    }, contains=("Invalid date", "ISO 8601 date", "date"))
+    }, contains=("Invalid date", "ISO 8601 date format"))
     sc.call("delete version", "delete_version", {"id": int(version_id)})
 
     sc.expect_error("reject datetime in list_days date_from", "list_days", {
         "date_from": "2026-06-22T00:00:00Z", "date_to": "2026-06-30",
-    }, contains=("Invalid date", "ISO 8601 date", "date"))
+    }, contains=("Invalid date", "ISO 8601 date format"))
     sc.expect_error("reject space datetime in list_days date_to", "list_days", {
         "date_from": "2026-06-01", "date_to": "2026-06-30 00:00:00",
-    }, contains=("Invalid date", "ISO 8601 date", "date"))
+    }, contains=("Invalid date", "ISO 8601 date format"))
     sc.expect_error("reject epoch in list_days date_from", "list_days", {
         "date_from": "1719000000", "date_to": "2026-06-30",
-    }, contains=("Invalid date", "ISO 8601 date", "date"))
+    }, contains=("Invalid date", "ISO 8601 date format"))
     sc.expect_error("reject datetime in list_non_working_days date_from",
                     "list_non_working_days", {
         "date_from": "2026-06-22T00:00:00Z", "date_to": "2026-06-30",
-    }, contains=("Invalid date", "ISO 8601 date", "date"))
+    }, contains=("Invalid date", "ISO 8601 date format"))
     sc.expect_error("reject space datetime in list_non_working_days date_to",
                     "list_non_working_days", {
         "date_from": "2026-01-01", "date_to": "2026-06-30 00:00:00",
-    }, contains=("Invalid date", "ISO 8601 date", "date"))
+    }, contains=("Invalid date", "ISO 8601 date format"))
     sc.expect_error("reject datetime in get_non_working_day_by_date",
                     "get_non_working_day_by_date", {
         "date": "2026-06-22T00:00:00Z",
-    }, contains=("Invalid date", "ISO 8601 date", "date"))
+    }, contains=("Invalid date", "ISO 8601 date format"))
     sc.expect_error("reject epoch in get_non_working_day_by_date",
                     "get_non_working_day_by_date", {
         "date": "1719000000",
-    }, contains=("Invalid date", "ISO 8601 date", "date"))
+    }, contains=("Invalid date", "ISO 8601 date format"))
     sc.expect_error("reject invalid string in get_non_working_day_by_date",
                     "get_non_working_day_by_date", {
         "date": "not-a-date",
-    }, contains=("Invalid date", "ISO 8601 date", "date"))
+    }, contains=("Invalid date", "ISO 8601 date format"))
 
     # Date-only and duration on work package; returned timestamps are ISO 8601.
     wp_id = make_work_package(
@@ -127,7 +127,7 @@ def date_duration_datetime_classes(sc: Scenario) -> None:
         require(is_date_only(str(spent_on)), f"time entry spentOn is not date-only: {spent_on!r}")
     sc.expect_error("reject datetime in spent_on", "update_time_entry", {
         "id": int(entry_id), "spent_on": "2026-06-22T00:00:00Z",
-    }, contains=("Invalid date", "ISO 8601 date", "date"))
+    }, contains=("Invalid date", "ISO 8601 date format"))
     sc.expect_error("reject invalid duration on time entry", "update_time_entry", {
         "id": int(entry_id), "hours": "45 minutes",
     }, contains=("Invalid duration", "ISO 8601 duration", "duration"))
@@ -215,7 +215,7 @@ def date_duration_datetime_classes(sc: Scenario) -> None:
         "start_time": "2030-07-01T10:00:00+00:00",
         "end_time": "2030-07-01T11:00:00+00:00",
         "end_date": "2030-12-31T00:00:00Z",
-    }, contains=("Invalid date", "ISO 8601 date", "date"))
+    }, contains=("Invalid date", "ISO 8601 date format"))
     if not bad_end.is_error:
         bad_id = first_id(bad_end)
         sc.own(bad_id)
@@ -228,7 +228,7 @@ def date_duration_datetime_classes(sc: Scenario) -> None:
         "start_time": "2030-07-01T10:00:00+00:00",
         "end_time": "2030-07-01T11:00:00+00:00",
         "end_date": "1893456000",
-    }, contains=("Invalid date", "ISO 8601 date", "date"))
+    }, contains=("Invalid date", "ISO 8601 date format"))
     if not bad_epoch.is_error:
         bad_id = first_id(bad_epoch)
         sc.own(bad_id)

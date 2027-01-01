@@ -2022,7 +2022,7 @@ async def update_reminder(
     if minutes_before is not None:
         payload["minutesBefore"] = minutes_before
     if note_text is not None:
-        payload["notes"] = note_text
+        payload["note"] = note_text
     return await get_client().update_reminder(token, id, payload, include_all_fields=ALLOW_ALL_AGGREGATE)
 
 

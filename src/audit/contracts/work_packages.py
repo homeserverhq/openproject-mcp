@@ -115,12 +115,25 @@ def work_package_crud_and_related(sc: Scenario) -> None:
     reminders = sc.call("list reminders", "list_reminders", {"page_size": 50})
     require(any(str(r.get("id")) == reminder_id for r in find_items(reminders)),
             "list_reminders did not include created reminder")
+    updated_reminder_note = sc.fixture("reminder-updated")
     sc.call("update reminder", "update_reminder", {
         "id": int(reminder_id),
         "work_package_id": int(wp_id),
         "minutes_before": 15,
-        "note_text": sc.fixture("reminder-updated"),
+        "note_text": updated_reminder_note,
     })
+    reminder_after = sc.call("re-read reminder after update", "list_reminders", {
+        "page_size": 50,
+    })
+    updated_reminder = next(
+        (item for item in find_items(reminder_after)
+         if isinstance(item, dict) and str(item.get("id")) == reminder_id),
+        None,
+    )
+    require(updated_reminder is not None,
+            "list_reminders did not include updated reminder")
+    require(updated_reminder.get("note") == updated_reminder_note,
+            f"update_reminder did not persist note: {updated_reminder.get('note')!r}")
     sc.call("delete reminder", "delete_reminder", {"id": int(reminder_id)})
     sc.expect_error("delete reminder again", "delete_reminder", {
         "id": int(reminder_id),
