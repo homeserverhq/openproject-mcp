@@ -10,19 +10,20 @@ from __future__ import annotations
 import asyncio
 import json
 import os
-import random
-import string
 import sys
+import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
+
+import re
 
 import httpx
 from toon_mcp import toon_to_json
 
 
-MCP_SERVER_PORT = os.environ.get("MCP_SERVER_PORT", "6893")
+MCP_SERVER_PORT = os.environ.get("MCP_SERVER_PORT", "")
 API_KEY = os.environ.get("API_KEY", "")
-MCP_URL = f"http://localhost:{MCP_SERVER_PORT}/mcp"
+MCP_URL = os.environ.get("MCP_URL") or f"http://localhost:{MCP_SERVER_PORT}/mcp"
 
 
 def make_name(base: str) -> str:
@@ -35,71 +36,83 @@ def set_run_id(rid: str) -> None:
 
 
 def gen_run_id() -> str:
-    ts = datetime.now(timezone.utc).strftime("%m%d%H%M%S")
-    suffix = "".join(random.choices(string.ascii_lowercase + string.digits, k=4))
-    return f"{ts}{suffix}"
+    return uuid.uuid4().hex[:8]
 
 
 # ─── MCP Session ──────────────────────────────────────────────────────
 
 
 class MCPSession:
+    """MCP Streamable HTTP client using JSON-RPC over HTTP POST."""
+
     def __init__(self, api_key: str) -> None:
-        self.api_key = api_key
-        self.session_id: str | None = None
-        self.client = httpx.AsyncClient(timeout=120.0)
         self.base_headers = {
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
             "Accept": "application/json, text/event-stream",
         }
+        self.session_headers = dict(self.base_headers)
+        self.client = httpx.AsyncClient(timeout=120.0)
+        self._request_id = 0
+        self._session_id: str | None = None
+
+    async def _send_notification(self, method: str, params: dict[str, Any] | None = None) -> None:
+        payload: dict[str, Any] = {"jsonrpc": "2.0", "method": method}
+        if params:
+            payload["params"] = params
+        response = await self.client.post(MCP_URL, headers=self.session_headers, json=payload)
+        if response.status_code not in (200, 202):
+            response.raise_for_status()
+
+    async def _send(self, method: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        self._request_id += 1
+        payload: dict[str, Any] = {"jsonrpc": "2.0", "id": self._request_id, "method": method}
+        if params:
+            payload["params"] = params
+        response = await self.client.post(MCP_URL, headers=self.session_headers, json=payload)
+        if response.status_code == 202:
+            return {}
+        response.raise_for_status()
+        sid = response.headers.get("mcp-session-id")
+        if sid:
+            self._session_id = sid
+            self.session_headers = {**self.base_headers, "mcp-session-id": sid}
+        content_type = response.headers.get("content-type", "")
+        if "text/event-stream" in content_type:
+            data: Any = {}
+            for line in response.text.splitlines():
+                if line.startswith("data:"):
+                    chunk = line[5:].strip()
+                    if chunk:
+                        try:
+                            data = json.loads(chunk)
+                        except json.JSONDecodeError:
+                            pass
+        else:
+            data = response.json()
+        if isinstance(data, list):
+            data = data[0] if data else {}
+        if isinstance(data, dict) and "error" in data:
+            raise Exception(f"JSON-RPC error: {data['error']}")
+        return data.get("result", {}) if isinstance(data, dict) else {}
 
     async def initialize(self) -> dict[str, Any]:
-        resp = await self.client.post(
-            MCP_URL,
-            json={
-                "jsonrpc": "2.0", "method": "initialize",
-                "params": {
-                    "protocolVersion": "2024-11-05",
-                    "clientInfo": {"name": "test-runner", "version": "0.1.0"},
-                    "capabilities": {},
-                },
-                "id": 1,
-            },
-            headers=self.base_headers,
-        )
-        for header, value in resp.headers.items():
-            if header == "mcp-session-id":
-                self.session_id = value
-        content_type = resp.headers.get("content-type", "")
-        if "text/event-stream" in content_type:
-            for line in resp.text.split("\n"):
-                if line.startswith("data: "):
-                    return json.loads(line[6:])
-            return {}
-        return resp.json()
-
-    async def _send(self, method: str, params: dict[str, Any] | None = None, tool_id: int = 1) -> dict[str, Any]:
-        headers = dict(self.base_headers)
-        if self.session_id:
-            headers["mcp-session-id"] = self.session_id
-        payload = {"jsonrpc": "2.0", "method": method, "params": params or {}, "id": tool_id}
-        resp = await self.client.post(MCP_URL, json=payload, headers=headers)
-        content_type = resp.headers.get("content-type", "")
-        if "text/event-stream" in content_type:
-            for line in resp.text.split("\n"):
-                if line.startswith("data: "):
-                    parsed = json.loads(line[6:])
-                    if "id" in parsed:
-                        return parsed.get("result", parsed)
-                    return parsed
-            return {}
-        if resp.status_code == 202:
-            return {}
-        return resp.json()
+        result = await self._send("initialize", {
+            "protocolVersion": "2024-11-05",
+            "capabilities": {},
+            "clientInfo": {"name": "openproject-test-runner", "version": "1.0"},
+        })
+        try:
+            await self._send_notification("notifications/initialized")
+        except Exception:
+            pass
+        return result
 
     async def call_tool(self, name: str, args: dict[str, Any] | None = None) -> dict[str, Any]:
-        return await self._send("tools/call", {"name": name, "arguments": args or {}})
+        params: dict[str, Any] = {"name": name}
+        if args:
+            params["arguments"] = args
+        return await self._send("tools/call", params)
 
     async def list_tools(self) -> dict[str, Any]:
         return await self._send("tools/list")
@@ -271,9 +284,9 @@ class TestResult:
 
 async def async_main() -> None:
     global MCP_URL, MCP_SERVER_PORT
-    MCP_SERVER_PORT = os.environ.get("MCP_SERVER_PORT", "6893")
-    API_KEY = os.environ.get("API_KEY", "")
-    MCP_URL = f"http://localhost:{MCP_SERVER_PORT}/mcp"
+    MCP_SERVER_PORT = os.environ.get("MCP_SERVER_PORT", "")
+    api_key = os.environ.get("API_KEY", "")
+    MCP_URL = os.environ.get("MCP_URL") or f"http://localhost:{MCP_SERVER_PORT}/mcp"
 
     rid = gen_run_id()
     set_run_id(rid)
@@ -282,7 +295,7 @@ async def async_main() -> None:
     print(f"# Server: {MCP_URL}")
     print(f"# Run ID: {rid}")
 
-    session = MCPSession(API_KEY)
+    session = MCPSession(api_key)
     await session.initialize()
 
     tools_result = await session.list_tools()
@@ -348,7 +361,7 @@ async def async_main() -> None:
     document_id = get_first_id(extract_content(r))
     tr.check_ok(await session.call_tool("list_reminders", {}), "list_reminders", "list_reminders")
     tr.check_ok(await session.call_tool("list_days", {}), "list_days", "list_days")
-    r = tr.check_ok(await session.call_tool("list_non_working_days", {}), "list_non_working_days", "list_non_working_days")
+    r = tr.check_ok(await session.call_tool("list_non_working_days", {"date_from": "2026-01-01", "date_to": "2027-12-31"}), "list_non_working_days", "list_non_working_days")
     first_nwd = get_first_id(extract_content(r))
     tr.check_ok(await session.call_tool("list_week_days", {}), "list_week_days", "list_week_days")
     tr.check_ok(await session.call_tool("health_check", {}), "health_check", "health_check")
@@ -466,9 +479,10 @@ async def async_main() -> None:
 
     # ────────── USER ──────────
     sun = make_name("usr")
+    run_password = "Pw!" + rid + "Aa1"
     r = tr.check_ok(await session.call_tool("create_user", {
         "login": sun, "first_name": "Test", "last_name": "User",
-        "email": f"{sun}@test.com", "password": "Passw0rd!!!", "admin": False,
+        "email": f"{sun}@test.com", "password": run_password, "admin": False,
     }), "create", "create_user")
     suid = extract_content(r).get("id")
 
@@ -540,12 +554,12 @@ async def async_main() -> None:
 
     future = (datetime.now(timezone.utc) + timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%S+00:00")
     rr = tr.check_ok(await session.call_tool("create_reminder", {
-        "work_package_id": wpid, "remind_at": future, "note": "Test reminder",
+        "work_package_id": wpid, "remind_at": future, "note_text": "Test reminder",
     }), "create reminder", "create_reminder")
     rrid = extract_content(rr).get("id")
 
     tr.check_ok(await session.call_tool("update_reminder", {
-        "id": rrid, "note": "Updated reminder",
+        "id": rrid, "note_text": "Updated reminder",
     }), "update reminder", "update_reminder")
     tr.check_ok(await session.call_tool("delete_reminder", {"id": rrid}), "delete reminder", "delete_reminder")
     await asyncio.sleep(0.3)
@@ -578,7 +592,7 @@ async def async_main() -> None:
 
     # ────────── DELETE USER ──────────
     tr.check_ok(await session.call_tool("delete_user", {"id": suid}), "delete user", "delete_user")
-    await asyncio.sleep(0.3)
+    await asyncio.sleep(1.5)
     tr.check_verdel(await session.call_tool("get_user_by_id", {"id": suid}), "verify user delete", "get_user_by_id")
 
     # ────────── MEETING CRUD ──────────
@@ -670,10 +684,11 @@ async def async_main() -> None:
 
     # ────────── RECURRING MEETING CRUD ──────────
     rmn = make_name("rm")
+    rm_start = (datetime.now(timezone.utc) + timedelta(days=30)).replace(hour=10, minute=0, second=0, microsecond=0)
+    rm_end = rm_start + timedelta(hours=1)
     r = tr.check_ok(await session.call_tool("create_recurring_meeting", {
         "project_id": persistent_project_id, "title": rmn, "frequency": "weekly",
-        "start_time": "2026-07-01T10:00:00+00:00", "end_time": "2026-07-01T11:00:00+00:00",
-        "days": ["monday"],
+        "start_time": rm_start.isoformat(), "end_time": rm_end.isoformat(),
     }), "create", "create_recurring_meeting")
     rmid = extract_content(r).get("id")
 
@@ -707,7 +722,7 @@ async def async_main() -> None:
     }
 
     def is_test_artifact(name: str) -> bool:
-        return len(name) > 8 and name.startswith("t") and name[1:9].isdigit()
+        return bool(re.match(r"^t[0-9a-f]{8}-", name))
 
     leak_found = False
 

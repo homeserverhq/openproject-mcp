@@ -6,7 +6,7 @@ import os
 from contextvars import ContextVar
 from typing import Any, Optional
 
-from fastmcp import FastMCP
+from fastmcp import FastMCP, Context
 
 from mcp.types import ToolAnnotations
 
@@ -14,7 +14,6 @@ from toon_mcp import json_to_toon
 
 from src.client import OpenProjectClient, ALLOW_ALL_AGGREGATE
 
-MCP_SERVER_PORT = int(os.environ.get("MCP_SERVER_PORT", "6893"))
 IS_STATEFUL = os.getenv("IS_STATEFUL", "false").lower() in ("true", "1", "yes")
 
 # ─── Auth passthrough (multi-tenant) ──────────────────────────────────
@@ -69,10 +68,10 @@ class WPCreate(BaseModel):
     responsible_id: int | None = Field(default=None, description="ID of the user responsible for this work package")
     version_id: int | None = Field(default=None, description="ID of the version this work package belongs to")
     parent_id: int | None = Field(default=None, description="ID of the parent work package for hierarchy")
-    start_date: str | None = Field(default=None, description="Date in YYYY-MM-DD format (2026-12-31)")
-    due_date: str | None = Field(default=None, description="Date in YYYY-MM-DD format (2026-12-31)")
-    estimated_time: str | None = Field(default=None, description="Estimated time in ISO 8601 duration format (e.g. PT4H)")
-    duration: str | None = Field(default=None, description="Duration in ISO 8601 format (e.g. P3D for 3 days)")
+    start_date: str | None = Field(default=None, description="Date in ISO 8601 date format (2026-06-22)")
+    due_date: str | None = Field(default=None, description="Date in ISO 8601 date format (2026-06-22)")
+    estimated_time: str | None = Field(default=None, description="Estimated time in ISO 8601 duration (e.g. PT45M)")
+    duration: str | None = Field(default=None, description="Duration in ISO 8601 duration (e.g. PT45M)")
     schedule_manually: bool = Field(default=False, description="true or false")
     ignore_non_working_days: bool = Field(default=False, description="true or false")
     category_id: int | None = Field(default=None, description="ID of the category")
@@ -87,10 +86,10 @@ class WPUpdate(BaseModel):
     responsible_id: int | None = Field(default=None, description="ID of the responsible user")
     version_id: int | None = Field(default=None, description="ID of the version")
     parent_id: int | None = Field(default=None, description="ID of the parent work package")
-    start_date: str | None = Field(default=None, description="Date in YYYY-MM-DD format (2026-12-31)")
-    due_date: str | None = Field(default=None, description="Date in YYYY-MM-DD format (2026-12-31)")
+    start_date: str | None = Field(default=None, description="Date in ISO 8601 date format (2026-06-22)")
+    due_date: str | None = Field(default=None, description="Date in ISO 8601 date format (2026-06-22)")
     estimated_time: str | None = Field(default=None, description="Estimated time in ISO 8601 format (e.g. PT4H)")
-    duration: str | None = Field(default=None, description="Duration in ISO 8601 format (e.g. P3D)")
+    duration: str | None = Field(default=None, description="Duration in ISO 8601 duration (e.g. PT45M)")
     schedule_manually: bool | None = Field(default=None, description="true or false")
     ignore_non_working_days: bool | None = Field(default=None, description="true or false")
     percentage_done: int | None = Field(default=None, description="Completion percentage (0-100)")
@@ -125,8 +124,8 @@ class VersionCreate(BaseModel):
     description: str = Field(default="", description="Version description")
     status: str = Field(default="open", description="Status: open, locked, or closed (Default: open)")
     sharing: str = Field(default="none", description="Sharing mode: none, descendants, hierarchy, tree, or system (Default: none)")
-    start_date: str | None = Field(default=None, description="Date in YYYY-MM-DD format (2026-12-31)")
-    end_date: str | None = Field(default=None, description="Date in YYYY-MM-DD format (2026-12-31)")
+    start_date: str | None = Field(default=None, description="Date in ISO 8601 date format (2026-06-22)")
+    end_date: str | None = Field(default=None, description="Date in ISO 8601 date format (2026-06-22)")
 
 
 class VersionUpdate(BaseModel):
@@ -134,8 +133,8 @@ class VersionUpdate(BaseModel):
     description: str | None = Field(default=None, description="Version description")
     status: str | None = Field(default=None, description="Status: open, locked, or closed")
     sharing: str | None = Field(default=None, description="Sharing mode: none, descendants, hierarchy, tree, or system")
-    start_date: str | None = Field(default=None, description="Date in YYYY-MM-DD format (2026-12-31)")
-    end_date: str | None = Field(default=None, description="Date in YYYY-MM-DD format (2026-12-31)")
+    start_date: str | None = Field(default=None, description="Date in ISO 8601 date format (2026-06-22)")
+    end_date: str | None = Field(default=None, description="Date in ISO 8601 date format (2026-06-22)")
     lock_version: int | None = Field(default=None, description="Lock version for optimistic locking")
 
 
@@ -175,16 +174,16 @@ class TimeEntryCreate(BaseModel):
     work_package_id: int | None = Field(default=None, description="ID of the work package this time is logged against")
     user_id: int | None = Field(default=None, description="ID of the user who performed the work")
     activity_id: int | None = Field(default=None, description="ID of the activity type (e.g. Management, Development, Testing)")
-    hours: str = Field(description="Time spent in ISO 8601 duration format (e.g. PT2H30M)")
-    spent_on: str | None = Field(default=None, description="Date in YYYY-MM-DD format (2026-12-31)")
+    hours: str = Field(description="Time spent in ISO 8601 duration (e.g. PT45M)")
+    spent_on: str | None = Field(default=None, description="Date in ISO 8601 date format (2026-06-22)")
     comment: str = Field(default="", description="Comment describing the work done")
 
 
 class TimeEntryUpdate(BaseModel):
     project_id: int | None = Field(default=None, description="ID of the project")
     work_package_id: int | None = Field(default=None, description="ID of the work package")
-    hours: str | None = Field(default=None, description="Time spent in ISO 8601 duration format (e.g. PT2H30M)")
-    spent_on: str | None = Field(default=None, description="Date in YYYY-MM-DD format (2026-12-31)")
+    hours: str | None = Field(default=None, description="Time spent in ISO 8601 duration (e.g. PT45M)")
+    spent_on: str | None = Field(default=None, description="Date in ISO 8601 date format (2026-06-22)")
     comment: str | None = Field(default=None, description="Comment describing the work done")
     lock_version: int | None = Field(default=None, description="Lock version for optimistic locking")
 
@@ -217,7 +216,7 @@ class GridUpdate(BaseModel):
 class GridWidget(BaseModel):
     row: int = Field(description="Row position (1-indexed)")
     column: int = Field(description="Column position (1-indexed)")
-    identifier: str = Field(description="Widget type: work_packages_table, work_packages_graph, work_packages_calendar, project_description, project_status, subprojects, time_entries_list, members, news, documents, or custom_text")
+    identifier: str = Field(description="Widget type: work_packages_table, work_packages_graph, work_packages_calendar, work_packages_overview, work_package_query, project_description, project_status, subprojects, time_entries_list, members, news, documents, or custom_text")
     start_row: int | None = Field(default=None, description="Start row for widget span")
     end_row: int | None = Field(default=None, description="End row for widget span")
     start_column: int | None = Field(default=None, description="Start column for widget span")
@@ -332,19 +331,20 @@ def _build_widgets_payload(widgets: list[GridWidget]) -> list[dict[str, Any]]:
 @mcp.tool(
     tags={"basic", "openproject"}, annotations=ToolAnnotations(title="List Work Packages", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def list_work_packages(
+async def list_work_packages(
     page_size: int = 20,
     offset: int = 1,
     project_id: int | None = None,
     status_id: int | None = None,
     type_id: int | None = None,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """List work packages (paginated).
 
     Args:
-        page_size: Number of items per page (Default: 20).
-        offset: Page offset for pagination.
+        page_size: Number of items per page (1-100, Default: 20).
+        offset: Page offset for pagination (>= 1, Default: 1).
         project_id: ID of the project.
         status_id: ID of the status.
         type_id: ID of the type.
@@ -362,7 +362,7 @@ def list_work_packages(
     if filters:
         import json as _json
         filter_str = _json.dumps(filters)
-    data = get_client().list_work_packages(token, 
+    data = await get_client().list_work_packages(token, 
         page_size=page_size, offset=offset, filters=filter_str,
         include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False
     )
@@ -372,7 +372,7 @@ def list_work_packages(
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Create Work Package", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False)
 )
-def create_work_package(
+async def create_work_package(
     subject: str,
     project_id: int,
     type_id: int,
@@ -390,6 +390,7 @@ def create_work_package(
     schedule_manually: bool = False,
     ignore_non_working_days: bool = False,
     category_id: int | None = None,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Create a work package.
 
@@ -404,10 +405,10 @@ def create_work_package(
         responsible_id: ID of the responsible user.
         version_id: ID of the version.
         parent_id: ID of the parent work package.
-        start_date: Date in YYYY-MM-DD format (2026-12-31).
-        due_date: Date in YYYY-MM-DD format (2026-12-31).
-        estimated_time: Estimated time in ISO 8601 duration format (e.g. PT4H).
-        duration: Duration in ISO 8601 format (e.g. P3D).
+        start_date: ISO 8601 date format (2026-06-22).
+        due_date: ISO 8601 date format (2026-06-22).
+        estimated_time: ISO 8601 duration (e.g. PT45M).
+        duration: ISO 8601 duration (e.g. PT45M).
         schedule_manually: true or false.
         ignore_non_working_days: true or false.
         category_id: ID of the category.
@@ -422,26 +423,27 @@ def create_work_package(
         schedule_manually=schedule_manually,
         ignore_non_working_days=ignore_non_working_days, category_id=category_id,
     )
-    return get_client().create_work_package(token, _build_wp_payload(data), ALLOW_ALL_AGGREGATE)
+    return await get_client().create_work_package(token, _build_wp_payload(data), include_all_fields=ALLOW_ALL_AGGREGATE)
 
 
 @mcp.tool(
     tags={"basic", "openproject"}, annotations=ToolAnnotations(title="Get Work Package By Id", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def get_work_package_by_id(id: int, include_all_fields: bool = False) -> dict[str, Any]:
+async def get_work_package_by_id(id: int, include_all_fields: bool = False, ctx: Context = None) -> dict[str, Any]:
     """Get a single work package by ID.
 
     Args:
         id: ID of the resource.
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     token = get_user_token()
-    return get_client().get_work_package_by_id(token, id, include_all_fields=include_all_fields)
+    return await get_client().get_work_package_by_id(token, id, include_all_fields=include_all_fields)
 
 
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Update Work Package", readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def update_work_package(
+async def update_work_package(
     id: int,
     subject: str | None = None,
     description: str | None = None,
@@ -459,6 +461,7 @@ def update_work_package(
     ignore_non_working_days: bool | None = None,
     percentage_done: int | None = None,
     lock_version: int | None = None,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Update a work package.
 
@@ -472,10 +475,10 @@ def update_work_package(
         responsible_id: ID of the responsible user.
         version_id: ID of the version.
         parent_id: ID of the parent work package.
-        start_date: Date in YYYY-MM-DD format (2026-12-31).
-        due_date: Date in YYYY-MM-DD format (2026-12-31).
-        estimated_time: Estimated time in ISO 8601 duration format (e.g. PT4H).
-        duration: Duration in ISO 8601 format (e.g. P3D).
+        start_date: ISO 8601 date format (2026-06-22).
+        due_date: ISO 8601 date format (2026-06-22).
+        estimated_time: ISO 8601 duration (e.g. PT45M).
+        duration: ISO 8601 duration (e.g. PT45M).
         schedule_manually: true or false.
         ignore_non_working_days: true or false.
         percentage_done: Completion percentage (0-100).
@@ -516,45 +519,51 @@ def update_work_package(
         payload["percentageDone"] = percentage_done
     if lock_version is not None:
         payload["lockVersion"] = lock_version
-    return get_client().update_work_package(token, id, payload, ALLOW_ALL_AGGREGATE)
+    return await get_client().update_work_package(token, id, payload, include_all_fields=ALLOW_ALL_AGGREGATE)
 
 
 @mcp.tool(
-    tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Delete Work Package", readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False)
+    tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Delete Work Package", readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False)
 )
-def delete_work_package(id: int) -> dict[str, Any]:
+async def delete_work_package(id: int, ctx: Context = None) -> dict[str, Any]:
     """Delete a work package.
 
     Args:
         id: ID of the resource.
     """
     token = get_user_token()
-    return get_client().delete_work_package(token, id)
+    return await get_client().delete_work_package(token, id)
 
 
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Get Work Package Activities", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def get_work_package_activities(
+async def get_work_package_activities(
     id: int,
     page_size: int = 20,
     offset: int = 1,
+    include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """List activities (comments/journal entries) on a work package.
 
     Args:
         id: ID of the resource.
-        page_size: Number of items per page (Default: 20).
-        offset: Page offset for pagination.
+        page_size: Number of items per page (1-100, Default: 20).
+        offset: Page offset for pagination (>= 1, Default: 1).
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     token = get_user_token()
-    return get_client().get_work_package_activities(token, id, page_size, offset)
+    return await get_client().get_work_package_activities(
+        token, id, page_size, offset,
+        include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False,
+    )
 
 
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Add Work Package Comment", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False)
 )
-def add_work_package_comment(id: int, comment: str) -> dict[str, Any]:
+async def add_work_package_comment(id: int, comment: str, ctx: Context = None) -> dict[str, Any]:
     """Add a comment to a work package.
 
     Args:
@@ -562,29 +571,33 @@ def add_work_package_comment(id: int, comment: str) -> dict[str, Any]:
         comment: Comment text.
     """
     token = get_user_token()
-    return get_client().add_work_package_comment(token, id, comment)
+    return await get_client().add_work_package_comment(token, id, comment, include_all_fields=ALLOW_ALL_AGGREGATE)
 
 
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Get Work Package Relations", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def get_work_package_relations(id: int) -> dict[str, Any]:
+async def get_work_package_relations(id: int, include_all_fields: bool = False, ctx: Context = None) -> dict[str, Any]:
     """List relations for a work package.
 
     Args:
         id: ID of the resource.
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     token = get_user_token()
-    return get_client().get_work_package_relations(token, id)
+    return await get_client().get_work_package_relations(
+        token, id, include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False,
+    )
 
 
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Create Work Package Relation", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False)
 )
-def create_work_package_relation(
+async def create_work_package_relation(
     id: int,
     target_id: int,
     relation_type: str = "relates",
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Create a relation from a work package to another.
 
@@ -594,29 +607,34 @@ def create_work_package_relation(
         relation_type: relates, precedes, follows, blocks, blocked, duplicates, duplicated, includes, partof, requires, required, parent, or child (Default: relates).
     """
     token = get_user_token()
-    return get_client().create_work_package_relation(token, 
+    return await get_client().create_work_package_relation(
+        token,
         id,
         {"_links": {"to": {"href": f"/api/v3/work_packages/{target_id}"}}, "type": relation_type},
+        include_all_fields=ALLOW_ALL_AGGREGATE,
     )
 
 
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Get Work Package Watchers", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def get_work_package_watchers(id: int) -> dict[str, Any]:
+async def get_work_package_watchers(id: int, include_all_fields: bool = False, ctx: Context = None) -> dict[str, Any]:
     """List watchers of a work package.
 
     Args:
         id: ID of the resource.
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     token = get_user_token()
-    return get_client().get_work_package_watchers(token, id)
+    return await get_client().get_work_package_watchers(
+        token, id, include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False,
+    )
 
 
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Add Work Package Watcher", readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def add_work_package_watcher(id: int, user_id: int) -> dict[str, Any]:
+async def add_work_package_watcher(id: int, user_id: int, ctx: Context = None) -> dict[str, Any]:
     """Add a watcher to a work package.
 
     Args:
@@ -624,13 +642,13 @@ def add_work_package_watcher(id: int, user_id: int) -> dict[str, Any]:
         user_id: ID of the user.
     """
     token = get_user_token()
-    return get_client().add_work_package_watcher(token, id, user_id)
+    return await get_client().add_work_package_watcher(token, id, user_id)
 
 
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Remove Work Package Watcher", readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False)
 )
-def remove_work_package_watcher(id: int, user_id: int) -> dict[str, Any]:
+async def remove_work_package_watcher(id: int, user_id: int, ctx: Context = None) -> dict[str, Any]:
     """Remove a watcher from a work package.
 
     Args:
@@ -638,46 +656,53 @@ def remove_work_package_watcher(id: int, user_id: int) -> dict[str, Any]:
         user_id: ID of the user.
     """
     token = get_user_token()
-    return get_client().remove_work_package_watcher(token, id, user_id)
+    return await get_client().remove_work_package_watcher(token, id, user_id)
 
 
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="List Work Package Attachments", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def list_work_package_attachments(
+async def list_work_package_attachments(
     id: int,
     page_size: int = 20,
     offset: int = 1,
+    include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """List attachment metadata for a work package.
 
     Args:
         id: ID of the resource.
-        page_size: Number of items per page (Default: 20).
-        offset: Page offset for pagination.
+        page_size: Number of items per page (1-100, Default: 20).
+        offset: Page offset for pagination (>= 1, Default: 1).
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     token = get_user_token()
-    data = get_client().list_work_package_attachments(token, id, page_size, offset)
+    data = await get_client().list_work_package_attachments(
+        token, id, page_size, offset,
+        include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False,
+    )
     return {"items": json_to_toon(data)}
 # ─── Project Tools ────────────────────────────────────────────────────
 
 @mcp.tool(
     tags={"basic", "openproject"}, annotations=ToolAnnotations(title="List Projects", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def list_projects(
+async def list_projects(
     page_size: int = 20,
     offset: int = 1,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """List projects (paginated).
 
     Args:
-        page_size: Number of items per page (Default: 20).
-        offset: Page offset for pagination.
+        page_size: Number of items per page (1-100, Default: 20).
+        offset: Page offset for pagination (>= 1, Default: 1).
         include_all_fields: Default False (common fields only). Set True for all fields.
     """
     token = get_user_token()
-    data = get_client().list_projects(token, 
+    data = await get_client().list_projects(token, 
         page_size=page_size, offset=offset, include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False
     )
     return {"items": json_to_toon(data)}
@@ -686,7 +711,7 @@ def list_projects(
 @mcp.tool(
     tags={"basic", "openproject"}, annotations=ToolAnnotations(title="Create Project", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False)
 )
-def create_project(
+async def create_project(
     name: str,
     identifier: str,
     description: str = "",
@@ -695,6 +720,7 @@ def create_project(
     status_id: str | None = None,
     parent_id: int | None = None,
     status_explanation: str = "",
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Create a project.
 
@@ -725,26 +751,27 @@ def create_project(
         payload["description"] = {"format": "markdown", "raw": description}
     if status_explanation:
         payload["statusExplanation"] = {"format": "markdown", "raw": status_explanation}
-    return get_client().create_project(token, payload, ALLOW_ALL_AGGREGATE)
+    return await get_client().create_project(token, payload, include_all_fields=ALLOW_ALL_AGGREGATE)
 
 
 @mcp.tool(
     tags={"basic", "openproject"}, annotations=ToolAnnotations(title="Get Project By Id", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def get_project_by_id(id: int, include_all_fields: bool = False) -> dict[str, Any]:
+async def get_project_by_id(id: int, include_all_fields: bool = False, ctx: Context = None) -> dict[str, Any]:
     """Get a single project by ID.
 
     Args:
         id: ID of the resource.
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     token = get_user_token()
-    return get_client().get_project_by_id(token, id, include_all_fields=include_all_fields)
+    return await get_client().get_project_by_id(token, id, include_all_fields=include_all_fields)
 
 
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Update Project", readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def update_project(
+async def update_project(
     id: int,
     name: str | None = None,
     description: str | None = None,
@@ -754,6 +781,7 @@ def update_project(
     parent_id: int | None = None,
     status_explanation: str | None = None,
     lock_version: int | None = None,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Update a project.
 
@@ -786,29 +814,30 @@ def update_project(
         payload["statusExplanation"] = {"format": "markdown", "raw": status_explanation}
     if lock_version is not None:
         payload["lockVersion"] = lock_version
-    return get_client().update_project(token, id, payload, ALLOW_ALL_AGGREGATE)
+    return await get_client().update_project(token, id, payload, include_all_fields=ALLOW_ALL_AGGREGATE)
 
 
 @mcp.tool(
-    tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Delete Project", readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False)
+    tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Delete Project", readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False)
 )
-def delete_project(id: int) -> dict[str, Any]:
+async def delete_project(id: int, ctx: Context = None) -> dict[str, Any]:
     """Delete a project.
 
     Args:
         id: ID of the resource.
     """
     token = get_user_token()
-    return get_client().delete_project(token, id)
+    return await get_client().delete_project(token, id)
 
 
 @mcp.tool(
     tags={"advanced", "openproject"}, annotations=ToolAnnotations(title="Copy Project", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False)
 )
-def copy_project(
+async def copy_project(
     id: int,
     name: str | None = None,
     identifier: str | None = None,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Copy a project.
 
@@ -823,7 +852,7 @@ def copy_project(
         payload["name"] = name
     if identifier is not None:
         payload["identifier"] = identifier
-    return get_client().copy_project(token, id, payload)
+    return await get_client().copy_project(token, id, payload)
 
 
 # ─── Version Tools ────────────────────────────────────────────────────
@@ -831,20 +860,21 @@ def copy_project(
 @mcp.tool(
     tags={"basic", "openproject"}, annotations=ToolAnnotations(title="List Versions", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def list_versions(
+async def list_versions(
     page_size: int = 20,
     offset: int = 1,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """List versions (paginated).
 
     Args:
-        page_size: Number of items per page (Default: 20).
-        offset: Page offset for pagination.
+        page_size: Number of items per page (1-100, Default: 20).
+        offset: Page offset for pagination (>= 1, Default: 1).
         include_all_fields: Default False (common fields only). Set True for all fields.
     """
     token = get_user_token()
-    data = get_client().list_versions(token, 
+    data = await get_client().list_versions(token, 
         page_size=page_size, offset=offset, include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False
     )
     return {"items": json_to_toon(data)}
@@ -853,7 +883,7 @@ def list_versions(
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Create Version", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False)
 )
-def create_version(
+async def create_version(
     name: str,
     project_id: int,
     description: str = "",
@@ -861,6 +891,7 @@ def create_version(
     sharing: str = "none",
     start_date: str | None = None,
     end_date: str | None = None,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Create a version.
 
@@ -870,8 +901,8 @@ def create_version(
         description: Description text in markdown format.
         status: Status: open, locked, or closed (Default: open).
         sharing: Sharing mode: none, descendants, hierarchy, tree, or system (Default: none).
-        start_date: Date in YYYY-MM-DD format (2026-12-31).
-        end_date: Date in YYYY-MM-DD format (2026-12-31).
+        start_date: ISO 8601 date format (2026-06-22).
+        end_date: ISO 8601 date format (2026-06-22).
     """
     token = get_user_token()
     payload: dict[str, Any] = {
@@ -886,26 +917,27 @@ def create_version(
         payload["startDate"] = start_date
     if end_date:
         payload["endDate"] = end_date
-    return get_client().create_version(token, payload, ALLOW_ALL_AGGREGATE)
+    return await get_client().create_version(token, payload, include_all_fields=ALLOW_ALL_AGGREGATE)
 
 
 @mcp.tool(
     tags={"basic", "openproject"}, annotations=ToolAnnotations(title="Get Version By Id", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def get_version_by_id(id: int, include_all_fields: bool = False) -> dict[str, Any]:
+async def get_version_by_id(id: int, include_all_fields: bool = False, ctx: Context = None) -> dict[str, Any]:
     """Get a single version by ID.
 
     Args:
         id: ID of the resource.
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     token = get_user_token()
-    return get_client().get_version_by_id(token, id, include_all_fields=include_all_fields)
+    return await get_client().get_version_by_id(token, id, include_all_fields=include_all_fields)
 
 
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Update Version", readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def update_version(
+async def update_version(
     id: int,
     name: str | None = None,
     description: str | None = None,
@@ -914,6 +946,7 @@ def update_version(
     start_date: str | None = None,
     end_date: str | None = None,
     lock_version: int | None = None,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Update a version.
 
@@ -923,8 +956,8 @@ def update_version(
         description: Description text in markdown format.
         status: Status: open, locked, or closed.
         sharing: Sharing mode: none, descendants, hierarchy, tree, or system.
-        start_date: Date in YYYY-MM-DD format (2026-12-31).
-        end_date: Date in YYYY-MM-DD format (2026-12-31).
+        start_date: ISO 8601 date format (2026-06-22).
+        end_date: ISO 8601 date format (2026-06-22).
         lock_version: Lock version for optimistic locking.
     """
     token = get_user_token()
@@ -943,20 +976,20 @@ def update_version(
         payload["endDate"] = end_date
     if lock_version is not None:
         payload["lockVersion"] = lock_version
-    return get_client().update_version(token, id, payload, ALLOW_ALL_AGGREGATE)
+    return await get_client().update_version(token, id, payload, include_all_fields=ALLOW_ALL_AGGREGATE)
 
 
 @mcp.tool(
-    tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Delete Version", readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False)
+    tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Delete Version", readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False)
 )
-def delete_version(id: int) -> dict[str, Any]:
+async def delete_version(id: int, ctx: Context = None) -> dict[str, Any]:
     """Delete a version.
 
     Args:
         id: ID of the resource.
     """
     token = get_user_token()
-    return get_client().delete_version(token, id)
+    return await get_client().delete_version(token, id)
 
 
 # ─── Membership Tools ─────────────────────────────────────────────────
@@ -964,17 +997,18 @@ def delete_version(id: int) -> dict[str, Any]:
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="List Memberships", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def list_memberships(
+async def list_memberships(
     page_size: int = 20,
     offset: int = 1,
     project_id: int | None = None,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """List memberships (paginated).
 
     Args:
-        page_size: Number of items per page (Default: 20).
-        offset: Page offset for pagination.
+        page_size: Number of items per page (1-100, Default: 20).
+        offset: Page offset for pagination (>= 1, Default: 1).
         project_id: ID of the project.
         include_all_fields: Default False (common fields only). Set True for all fields.
     """
@@ -983,7 +1017,7 @@ def list_memberships(
     if project_id is not None:
         import json as _json
         filters = _json.dumps([{"project": {"operator": "=", "values": [str(project_id)]}}])
-    data = get_client().list_memberships(token, 
+    data = await get_client().list_memberships(token, 
         page_size=page_size, offset=offset, filters=filters,
         include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False
     )
@@ -993,10 +1027,11 @@ def list_memberships(
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Create Membership", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False)
 )
-def create_membership(
+async def create_membership(
     project_id: int,
     principal_id: int,
     role_ids: list[int],
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Create a membership.
 
@@ -1007,31 +1042,33 @@ def create_membership(
     """
     token = get_user_token()
     data = MembershipCreate(project_id=project_id, principal_id=principal_id, role_ids=role_ids)
-    return get_client().create_membership(token, _build_membership_payload(data), ALLOW_ALL_AGGREGATE)
+    return await get_client().create_membership(token, _build_membership_payload(data), include_all_fields=ALLOW_ALL_AGGREGATE)
 
 
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Get Membership By Id", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def get_membership_by_id(id: int, include_all_fields: bool = False) -> dict[str, Any]:
+async def get_membership_by_id(id: int, include_all_fields: bool = False, ctx: Context = None) -> dict[str, Any]:
     """Get a single membership by ID.
 
     Args:
         id: ID of the resource.
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     token = get_user_token()
-    return get_client().get_membership_by_id(token, id, include_all_fields=include_all_fields)
+    return await get_client().get_membership_by_id(token, id, include_all_fields=include_all_fields)
 
 
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Update Membership", readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def update_membership(
+async def update_membership(
     id: int,
     project_id: int | None = None,
     principal_id: int | None = None,
     role_ids: list[int] | None = None,
     lock_version: int | None = None,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Update a membership.
 
@@ -1053,20 +1090,20 @@ def update_membership(
     payload: dict[str, Any] = {"_links": links}
     if lock_version is not None:
         payload["lockVersion"] = lock_version
-    return get_client().update_membership(token, id, payload, ALLOW_ALL_AGGREGATE)
+    return await get_client().update_membership(token, id, payload, include_all_fields=ALLOW_ALL_AGGREGATE)
 
 
 @mcp.tool(
-    tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Delete Membership", readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False)
+    tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Delete Membership", readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False)
 )
-def delete_membership(id: int) -> dict[str, Any]:
+async def delete_membership(id: int, ctx: Context = None) -> dict[str, Any]:
     """Delete a membership.
 
     Args:
         id: ID of the resource.
     """
     token = get_user_token()
-    return get_client().delete_membership(token, id)
+    return await get_client().delete_membership(token, id)
 
 
 # ─── User Tools ───────────────────────────────────────────────────────
@@ -1074,22 +1111,27 @@ def delete_membership(id: int) -> dict[str, Any]:
 @mcp.tool(
     tags={"basic", "openproject"}, annotations=ToolAnnotations(title="List Users", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def list_users(
+async def list_users(
     page_size: int = 20,
     offset: int = 1,
     filters: FilterExpression | None = None,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """List users (paginated).
 
     Args:
-        page_size: Number of items per page (Default: 20).
-        offset: Page offset for pagination.
-        filters: FilterExpression with conditions (field, operator, values).
+        page_size: Number of items per page (1-100, Default: 20).
+        offset: Page offset for pagination (>= 1, Default: 1).
+        filters: FilterExpression with conditions. Example: {"conditions": [{"field": "status_id", "operator": "equals", "values": ["1"]}]} Each condition is an object with:
+            - field (str): Field name to filter on (e.g. status_id, project_id, type_id, name, email)
+            - operator (str): Operator: equals, not, gte, lte, date_range, any, contains, or not_contains
+            - values (list[str]): Filter values as strings (single or multiple)
+            - conditions (list[FilterCondition]): List of filter conditions to apply.
         include_all_fields: Default False (common fields only). Set True for all fields.
     """
     token = get_user_token()
-    data = get_client().list_users(token, 
+    data = await get_client().list_users(token, 
         page_size=page_size, offset=offset, filters=_build_filter_string(filters),
         include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False
     )
@@ -1099,20 +1141,21 @@ def list_users(
 @mcp.tool(
     tags={"basic", "openproject"}, annotations=ToolAnnotations(title="Get User By Id", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def get_user_by_id(id: int, include_all_fields: bool = False) -> dict[str, Any]:
+async def get_user_by_id(id: int, include_all_fields: bool = False, ctx: Context = None) -> dict[str, Any]:
     """Get a single user by ID.
 
     Args:
         id: ID of the resource.
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     token = get_user_token()
-    return get_client().get_user_by_id(token, id, include_all_fields=include_all_fields)
+    return await get_client().get_user_by_id(token, id, include_all_fields=include_all_fields)
 
 
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Create User", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False)
 )
-def create_user(
+async def create_user(
     login: str,
     first_name: str,
     last_name: str,
@@ -1120,6 +1163,7 @@ def create_user(
     password: str,
     language: str = "en",
     admin: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Create a user.
 
@@ -1133,22 +1177,23 @@ def create_user(
         admin: true or false.
     """
     token = get_user_token()
-    return get_client().create_user(token, {
+    return await get_client().create_user(token, {
         "login": login, "firstName": first_name, "lastName": last_name,
         "email": email, "password": password, "language": language, "admin": admin,
-    }, ALLOW_ALL_AGGREGATE)
+    }, include_all_fields=ALLOW_ALL_AGGREGATE)
 
 
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Update User", readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def update_user(
+async def update_user(
     id: int,
     first_name: str | None = None,
     last_name: str | None = None,
     email: str | None = None,
     language: str | None = None,
     admin: bool | None = None,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Update a user.
 
@@ -1172,20 +1217,20 @@ def update_user(
         payload["language"] = language
     if admin is not None:
         payload["admin"] = admin
-    return get_client().update_user(token, id, payload, ALLOW_ALL_AGGREGATE)
+    return await get_client().update_user(token, id, payload, include_all_fields=ALLOW_ALL_AGGREGATE)
 
 
 @mcp.tool(
-    tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Delete User", readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False)
+    tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Delete User", readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False)
 )
-def delete_user(id: int) -> dict[str, Any]:
+async def delete_user(id: int, ctx: Context = None) -> dict[str, Any]:
     """Delete a user.
 
     Args:
         id: ID of the resource.
     """
     token = get_user_token()
-    return get_client().delete_user(token, id)
+    return await get_client().delete_user(token, id)
 
 
 # ─── Group Tools ──────────────────────────────────────────────────────
@@ -1193,20 +1238,21 @@ def delete_user(id: int) -> dict[str, Any]:
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="List Groups", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def list_groups(
+async def list_groups(
     page_size: int = 20,
     offset: int = 1,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """List groups (paginated).
 
     Args:
-        page_size: Number of items per page (Default: 20).
-        offset: Page offset for pagination.
+        page_size: Number of items per page (1-100, Default: 20).
+        offset: Page offset for pagination (>= 1, Default: 1).
         include_all_fields: Default False (common fields only). Set True for all fields.
     """
     token = get_user_token()
-    data = get_client().list_groups(token, 
+    data = await get_client().list_groups(token, 
         page_size=page_size, offset=offset, include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False
     )
     return {"items": json_to_toon(data)}
@@ -1215,22 +1261,24 @@ def list_groups(
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Get Group By Id", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def get_group_by_id(id: int, include_all_fields: bool = False) -> dict[str, Any]:
+async def get_group_by_id(id: int, include_all_fields: bool = False, ctx: Context = None) -> dict[str, Any]:
     """Get a single group by ID.
 
     Args:
         id: ID of the resource.
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     token = get_user_token()
-    return get_client().get_group_by_id(token, id, include_all_fields=include_all_fields)
+    return await get_client().get_group_by_id(token, id, include_all_fields=include_all_fields)
 
 
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Create Group", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False)
 )
-def create_group(
+async def create_group(
     name: str,
     member_ids: list[int] | None = None,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Create a group.
 
@@ -1244,16 +1292,17 @@ def create_group(
         payload["_links"] = {
             "members": [{"href": f"/api/v3/users/{uid}"} for uid in member_ids]
         }
-    return get_client().create_group(token, payload, ALLOW_ALL_AGGREGATE)
+    return await get_client().create_group(token, payload, include_all_fields=ALLOW_ALL_AGGREGATE)
 
 
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Update Group", readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def update_group(
+async def update_group(
     id: int,
     name: str | None = None,
     member_ids: list[int] | None = None,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Update a group.
 
@@ -1270,20 +1319,20 @@ def update_group(
         payload["_links"] = {
             "members": [{"href": f"/api/v3/users/{uid}"} for uid in member_ids]
         }
-    return get_client().update_group(token, id, payload, ALLOW_ALL_AGGREGATE)
+    return await get_client().update_group(token, id, payload, include_all_fields=ALLOW_ALL_AGGREGATE)
 
 
 @mcp.tool(
-    tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Delete Group", readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False)
+    tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Delete Group", readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False)
 )
-def delete_group(id: int) -> dict[str, Any]:
+async def delete_group(id: int, ctx: Context = None) -> dict[str, Any]:
     """Delete a group.
 
     Args:
         id: ID of the resource.
     """
     token = get_user_token()
-    return get_client().delete_group(token, id)
+    return await get_client().delete_group(token, id)
 
 
 # ─── Status Tools ─────────────────────────────────────────────────────
@@ -1291,20 +1340,21 @@ def delete_group(id: int) -> dict[str, Any]:
 @mcp.tool(
     tags={"basic", "openproject"}, annotations=ToolAnnotations(title="List Statuses", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def list_statuses(
+async def list_statuses(
     page_size: int = 20,
     offset: int = 1,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """List statuses (paginated).
 
     Args:
-        page_size: Number of items per page (Default: 20).
-        offset: Page offset for pagination.
+        page_size: Number of items per page (1-100, Default: 20).
+        offset: Page offset for pagination (>= 1, Default: 1).
         include_all_fields: Default False (common fields only). Set True for all fields.
     """
     token = get_user_token()
-    data = get_client().list_statuses(token, 
+    data = await get_client().list_statuses(token, 
         page_size=page_size, offset=offset, include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False
     )
     return {"items": json_to_toon(data)}
@@ -1313,14 +1363,15 @@ def list_statuses(
 @mcp.tool(
     tags={"basic", "openproject"}, annotations=ToolAnnotations(title="Get Status By Id", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def get_status_by_id(id: int, include_all_fields: bool = False) -> dict[str, Any]:
+async def get_status_by_id(id: int, include_all_fields: bool = False, ctx: Context = None) -> dict[str, Any]:
     """Get a single status by ID.
 
     Args:
         id: ID of the resource.
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     token = get_user_token()
-    return get_client().get_status_by_id(token, id, include_all_fields=include_all_fields)
+    return await get_client().get_status_by_id(token, id, include_all_fields=include_all_fields)
 
 
 # ─── Type Tools ───────────────────────────────────────────────────────
@@ -1328,20 +1379,21 @@ def get_status_by_id(id: int, include_all_fields: bool = False) -> dict[str, Any
 @mcp.tool(
     tags={"basic", "openproject"}, annotations=ToolAnnotations(title="List Types", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def list_types(
+async def list_types(
     page_size: int = 20,
     offset: int = 1,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """List types (paginated).
 
     Args:
-        page_size: Number of items per page (Default: 20).
-        offset: Page offset for pagination.
+        page_size: Number of items per page (1-100, Default: 20).
+        offset: Page offset for pagination (>= 1, Default: 1).
         include_all_fields: Default False (common fields only). Set True for all fields.
     """
     token = get_user_token()
-    data = get_client().list_types(token, 
+    data = await get_client().list_types(token, 
         page_size=page_size, offset=offset, include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False
     )
     return {"items": json_to_toon(data)}
@@ -1350,14 +1402,15 @@ def list_types(
 @mcp.tool(
     tags={"basic", "openproject"}, annotations=ToolAnnotations(title="Get Type By Id", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def get_type_by_id(id: int, include_all_fields: bool = False) -> dict[str, Any]:
+async def get_type_by_id(id: int, include_all_fields: bool = False, ctx: Context = None) -> dict[str, Any]:
     """Get a single type by ID.
 
     Args:
         id: ID of the resource.
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     token = get_user_token()
-    return get_client().get_type_by_id(token, id, include_all_fields=include_all_fields)
+    return await get_client().get_type_by_id(token, id, include_all_fields=include_all_fields)
 
 
 # ─── Priority Tools ───────────────────────────────────────────────────
@@ -1365,20 +1418,21 @@ def get_type_by_id(id: int, include_all_fields: bool = False) -> dict[str, Any]:
 @mcp.tool(
     tags={"basic", "openproject"}, annotations=ToolAnnotations(title="List Priorities", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def list_priorities(
+async def list_priorities(
     page_size: int = 20,
     offset: int = 1,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """List priorities (paginated).
 
     Args:
-        page_size: Number of items per page (Default: 20).
-        offset: Page offset for pagination.
+        page_size: Number of items per page (1-100, Default: 20).
+        offset: Page offset for pagination (>= 1, Default: 1).
         include_all_fields: Default False (common fields only). Set True for all fields.
     """
     token = get_user_token()
-    data = get_client().list_priorities(token, 
+    data = await get_client().list_priorities(token, 
         page_size=page_size, offset=offset, include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False
     )
     return {"items": json_to_toon(data)}
@@ -1387,14 +1441,15 @@ def list_priorities(
 @mcp.tool(
     tags={"basic", "openproject"}, annotations=ToolAnnotations(title="Get Priority By Id", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def get_priority_by_id(id: int, include_all_fields: bool = False) -> dict[str, Any]:
+async def get_priority_by_id(id: int, include_all_fields: bool = False, ctx: Context = None) -> dict[str, Any]:
     """Get a single priority by ID.
 
     Args:
         id: ID of the resource.
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     token = get_user_token()
-    return get_client().get_priority_by_id(token, id, include_all_fields=include_all_fields)
+    return await get_client().get_priority_by_id(token, id, include_all_fields=include_all_fields)
 
 
 # ─── Role Tools ───────────────────────────────────────────────────────
@@ -1402,20 +1457,21 @@ def get_priority_by_id(id: int, include_all_fields: bool = False) -> dict[str, A
 @mcp.tool(
     tags={"basic", "openproject"}, annotations=ToolAnnotations(title="List Roles", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def list_roles(
+async def list_roles(
     page_size: int = 20,
     offset: int = 1,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """List roles (paginated).
 
     Args:
-        page_size: Number of items per page (Default: 20).
-        offset: Page offset for pagination.
+        page_size: Number of items per page (1-100, Default: 20).
+        offset: Page offset for pagination (>= 1, Default: 1).
         include_all_fields: Default False (common fields only). Set True for all fields.
     """
     token = get_user_token()
-    data = get_client().list_roles(token, 
+    data = await get_client().list_roles(token, 
         page_size=page_size, offset=offset, include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False
     )
     return {"items": json_to_toon(data)}
@@ -1424,14 +1480,15 @@ def list_roles(
 @mcp.tool(
     tags={"basic", "openproject"}, annotations=ToolAnnotations(title="Get Role By Id", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def get_role_by_id(id: int, include_all_fields: bool = False) -> dict[str, Any]:
+async def get_role_by_id(id: int, include_all_fields: bool = False, ctx: Context = None) -> dict[str, Any]:
     """Get a single role by ID.
 
     Args:
         id: ID of the resource.
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     token = get_user_token()
-    return get_client().get_role_by_id(token, id, include_all_fields=include_all_fields)
+    return await get_client().get_role_by_id(token, id, include_all_fields=include_all_fields)
 
 
 # ─── Principal Tools ──────────────────────────────────────────────────
@@ -1439,22 +1496,27 @@ def get_role_by_id(id: int, include_all_fields: bool = False) -> dict[str, Any]:
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="List Principals", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def list_principals(
+async def list_principals(
     page_size: int = 20,
     offset: int = 1,
     filters: FilterExpression | None = None,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """List principals (users and groups, paginated).
 
     Args:
-        page_size: Number of items per page (Default: 20).
-        offset: Page offset for pagination.
-        filters: FilterExpression with conditions (field, operator, values).
+        page_size: Number of items per page (1-100, Default: 20).
+        offset: Page offset for pagination (>= 1, Default: 1).
+        filters: FilterExpression with conditions. Example: {"conditions": [{"field": "status_id", "operator": "equals", "values": ["1"]}]} Each condition is an object with:
+            - field (str): Field name to filter on (e.g. status_id, project_id, type_id, name, email)
+            - operator (str): Operator: equals, not, gte, lte, date_range, any, contains, or not_contains
+            - values (list[str]): Filter values as strings (single or multiple)
+            - conditions (list[FilterCondition]): List of filter conditions to apply.
         include_all_fields: Default False (common fields only). Set True for all fields.
     """
     token = get_user_token()
-    data = get_client().list_principals(token, 
+    data = await get_client().list_principals(token, 
         page_size=page_size, offset=offset, filters=_build_filter_string(filters),
         include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False
     )
@@ -1464,14 +1526,15 @@ def list_principals(
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Get Principal By Id", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def get_principal_by_id(id: int, include_all_fields: bool = False) -> dict[str, Any]:
+async def get_principal_by_id(id: int, include_all_fields: bool = False, ctx: Context = None) -> dict[str, Any]:
     """Get a single principal by ID.
 
     Args:
         id: ID of the resource.
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     token = get_user_token()
-    return get_client().get_principal_by_id(token, id, include_all_fields=include_all_fields)
+    return await get_client().get_principal_by_id(token, id, include_all_fields=include_all_fields)
 
 
 # ─── Category Tools ───────────────────────────────────────────────────
@@ -1479,47 +1542,55 @@ def get_principal_by_id(id: int, include_all_fields: bool = False) -> dict[str, 
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Get Category By Id", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def get_category_by_id(id: int, include_all_fields: bool = False) -> dict[str, Any]:
+async def get_category_by_id(id: int, include_all_fields: bool = False, ctx: Context = None) -> dict[str, Any]:
     """Get a single category by ID.
 
     Args:
         id: ID of the resource.
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     token = get_user_token()
-    return get_client().get_category_by_id(token, id, include_all_fields=include_all_fields)
+    return await get_client().get_category_by_id(token, id, include_all_fields=include_all_fields)
 
 
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="List Project Categories", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def list_project_categories(
+async def list_project_categories(
     project_id: int,
     page_size: int = 20,
     offset: int = 1,
+    include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """List categories for a project.
 
     Args:
         project_id: ID of the project.
-        page_size: Number of items per page (Default: 20).
-        offset: Page offset for pagination.
+        page_size: Number of items per page (1-100, Default: 20).
+        offset: Page offset for pagination (>= 1, Default: 1).
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     token = get_user_token()
-    data = get_client().list_project_categories(token, project_id, page_size, offset)
+    data = await get_client().list_project_categories(
+        token, project_id, page_size, offset,
+        include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False,
+    )
     return {"items": json_to_toon(data)}
 # ─── Wiki Page Tools ──────────────────────────────────────────────────
 
 @mcp.tool(
     tags={"advanced", "openproject"}, annotations=ToolAnnotations(title="Get Wiki Page By Id", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def get_wiki_page_by_id(id: int, include_all_fields: bool = False) -> dict[str, Any]:
+async def get_wiki_page_by_id(id: int, include_all_fields: bool = False, ctx: Context = None) -> dict[str, Any]:
     """Get a single wiki page by ID.
 
     Args:
         id: ID of the resource.
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     token = get_user_token()
-    return get_client().get_wiki_page_by_id(token, id, include_all_fields=include_all_fields)
+    return await get_client().get_wiki_page_by_id(token, id, include_all_fields=include_all_fields)
 
 
 # ─── Budget Tools ─────────────────────────────────────────────────────
@@ -1527,45 +1598,53 @@ def get_wiki_page_by_id(id: int, include_all_fields: bool = False) -> dict[str, 
 @mcp.tool(
     tags={"advanced", "openproject"}, annotations=ToolAnnotations(title="Get Budget By Id", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def get_budget_by_id(id: int, include_all_fields: bool = False) -> dict[str, Any]:
+async def get_budget_by_id(id: int, include_all_fields: bool = False, ctx: Context = None) -> dict[str, Any]:
     """Get a single budget by ID.
 
     Args:
         id: ID of the resource.
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     token = get_user_token()
-    return get_client().get_budget_by_id(token, id, include_all_fields=include_all_fields)
+    return await get_client().get_budget_by_id(token, id, include_all_fields=include_all_fields)
 
 
 @mcp.tool(
     tags={"advanced", "openproject"}, annotations=ToolAnnotations(title="List Project Budgets", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def list_project_budgets(
+async def list_project_budgets(
     project_id: int,
     page_size: int = 20,
     offset: int = 1,
+    include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """List budgets for a project.
 
     Args:
         project_id: ID of the project.
-        page_size: Number of items per page (Default: 20).
-        offset: Page offset for pagination.
+        page_size: Number of items per page (1-100, Default: 20).
+        offset: Page offset for pagination (>= 1, Default: 1).
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     token = get_user_token()
-    data = get_client().list_project_budgets(token, project_id, page_size, offset)
+    data = await get_client().list_project_budgets(
+        token, project_id, page_size, offset,
+        include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False,
+    )
     return {"items": json_to_toon(data)}
 @mcp.tool(
     tags={"advanced", "openproject"}, annotations=ToolAnnotations(title="Get Cost Type By Id", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def get_cost_type_by_id(id: int, include_all_fields: bool = False) -> dict[str, Any]:
+async def get_cost_type_by_id(id: int, include_all_fields: bool = False, ctx: Context = None) -> dict[str, Any]:
     """Get a single cost type by ID.
 
     Args:
         id: ID of the resource.
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     token = get_user_token()
-    return get_client().get_cost_type_by_id(token, id, include_all_fields=include_all_fields)
+    return await get_client().get_cost_type_by_id(token, id, include_all_fields=include_all_fields)
 
 
 # ─── Notification Tools ───────────────────────────────────────────────
@@ -1573,22 +1652,27 @@ def get_cost_type_by_id(id: int, include_all_fields: bool = False) -> dict[str, 
 @mcp.tool(
     tags={"basic", "openproject"}, annotations=ToolAnnotations(title="List Notifications", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def list_notifications(
+async def list_notifications(
     page_size: int = 20,
     offset: int = 1,
     filters: FilterExpression | None = None,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """List notifications (paginated).
 
     Args:
-        page_size: Number of items per page (Default: 20).
-        offset: Page offset for pagination.
-        filters: FilterExpression with conditions (field, operator, values).
+        page_size: Number of items per page (1-100, Default: 20).
+        offset: Page offset for pagination (>= 1, Default: 1).
+        filters: FilterExpression with conditions. Example: {"conditions": [{"field": "status_id", "operator": "equals", "values": ["1"]}]} Each condition is an object with:
+            - field (str): Field name to filter on (e.g. status_id, project_id, type_id, name, email)
+            - operator (str): Operator: equals, not, gte, lte, date_range, any, contains, or not_contains
+            - values (list[str]): Filter values as strings (single or multiple)
+            - conditions (list[FilterCondition]): List of filter conditions to apply.
         include_all_fields: Default False (common fields only). Set True for all fields.
     """
     token = get_user_token()
-    data = get_client().list_notifications(token, 
+    data = await get_client().list_notifications(token, 
         page_size=page_size, offset=offset, filters=_build_filter_string(filters),
         include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False
     )
@@ -1598,14 +1682,15 @@ def list_notifications(
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Get Notification By Id", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def get_notification_by_id(id: int, include_all_fields: bool = False) -> dict[str, Any]:
+async def get_notification_by_id(id: int, include_all_fields: bool = False, ctx: Context = None) -> dict[str, Any]:
     """Get a single notification by ID.
 
     Args:
         id: ID of the resource.
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     token = get_user_token()
-    return get_client().get_notification_by_id(token, id, include_all_fields=include_all_fields)
+    return await get_client().get_notification_by_id(token, id, include_all_fields=include_all_fields)
 
 
 # ─── Days / Calendar Tools ────────────────────────────────────────────
@@ -1613,22 +1698,23 @@ def get_notification_by_id(id: int, include_all_fields: bool = False) -> dict[st
 @mcp.tool(
     tags={"basic", "openproject"}, annotations=ToolAnnotations(title="List Days", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def list_days(
+async def list_days(
     page_size: int = 20,
     offset: int = 1,
     working: bool | None = None,
     date_from: str | None = None,
     date_to: str | None = None,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """List calendar days with working/non-working status.
 
     Args:
-        page_size: Number of items per page (Default: 20).
-        offset: Page offset for pagination.
+        page_size: Number of items per page (1-100, Default: 20).
+        offset: Page offset for pagination (>= 1, Default: 1).
         working: true or false (filter by working day status).
-        date_from: Date in YYYY-MM-DD format (2026-12-31).
-        date_to: Date in YYYY-MM-DD format (2026-12-31).
+        date_from: ISO 8601 date format (2026-06-22).
+        date_to: ISO 8601 date format (2026-06-22).
         include_all_fields: Default False (common fields only). Set True for all fields.
     """
     token = get_user_token()
@@ -1639,7 +1725,7 @@ def list_days(
     if date_from is not None and date_to is not None:
         filters.append({"date": {"operator": "<>d", "values": [date_from, date_to]}})
     filter_str = _json.dumps(filters) if filters else None
-    data = get_client().list_days(token, 
+    data = await get_client().list_days(token, 
         page_size=page_size, offset=offset, filters=filter_str,
         include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False
     )
@@ -1649,20 +1735,21 @@ def list_days(
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="List Non Working Days", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def list_non_working_days(
+async def list_non_working_days(
     page_size: int = 20,
     offset: int = 1,
     date_from: str | None = None,
     date_to: str | None = None,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """List non-working days (holidays).
 
     Args:
-        page_size: Number of items per page (Default: 20).
-        offset: Page offset for pagination.
-        date_from: Date in YYYY-MM-DD format (2026-12-31).
-        date_to: Date in YYYY-MM-DD format (2026-12-31).
+        page_size: Number of items per page (1-100, Default: 20).
+        offset: Page offset for pagination (>= 1, Default: 1).
+        date_from: ISO 8601 date format (2026-06-22).
+        date_to: ISO 8601 date format (2026-06-22).
         include_all_fields: Default False (common fields only). Set True for all fields.
     """
     token = get_user_token()
@@ -1671,7 +1758,7 @@ def list_non_working_days(
     if date_from is not None and date_to is not None:
         filters.append({"date": {"operator": "<>d", "values": [date_from, date_to]}})
     filter_str = _json.dumps(filters) if filters else None
-    data = get_client().list_non_working_days(token, 
+    data = await get_client().list_non_working_days(token, 
         page_size=page_size, offset=offset, filters=filter_str,
         include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False
     )
@@ -1681,34 +1768,35 @@ def list_non_working_days(
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Get Non Working Day By Date", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def get_non_working_day_by_date(date: str, include_all_fields: bool = False) -> dict[str, Any]:
+async def get_non_working_day_by_date(date: str, include_all_fields: bool = False, ctx: Context = None) -> dict[str, Any]:
     """Get a single non-working day by date.
 
     Args:
-        date: Date in YYYY-MM-DD format (2026-12-31).
+        date: ISO 8601 date format (2026-06-22).
         include_all_fields: Default False (common fields only). Set True for all fields.
     """
     token = get_user_token()
-    return get_client().get_non_working_day_by_date(token, date, include_all_fields=include_all_fields)
+    return await get_client().get_non_working_day_by_date(token, date, include_all_fields=include_all_fields)
 
 
 @mcp.tool(
     tags={"basic", "openproject"}, annotations=ToolAnnotations(title="List Week Days", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def list_week_days(
+async def list_week_days(
     page_size: int = 20,
     offset: int = 1,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """List configured week days (Mon-Sun with working flag).
 
     Args:
-        page_size: Number of items per page (Default: 20).
-        offset: Page offset for pagination.
+        page_size: Number of items per page (1-100, Default: 20).
+        offset: Page offset for pagination (>= 1, Default: 1).
         include_all_fields: Default False (common fields only). Set True for all fields.
     """
     token = get_user_token()
-    data = get_client().list_week_days(token, 
+    data = await get_client().list_week_days(token, 
         page_size=page_size, offset=offset, include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False
     )
     return {"items": json_to_toon(data)}
@@ -1717,7 +1805,7 @@ def list_week_days(
 @mcp.tool(
     tags={"basic", "openproject"}, annotations=ToolAnnotations(title="Get Week Day By Number", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def get_week_day_by_number(day: str, include_all_fields: bool = False) -> dict[str, Any]:
+async def get_week_day_by_number(day: str, include_all_fields: bool = False, ctx: Context = None) -> dict[str, Any]:
     """Get a single week day by name.
 
     Args:
@@ -1725,7 +1813,7 @@ def get_week_day_by_number(day: str, include_all_fields: bool = False) -> dict[s
         include_all_fields: Default False (common fields only). Set True for all fields.
     """
     token = get_user_token()
-    return get_client().get_week_day_by_number(token, _DAY_NAMES[day.lower()], include_all_fields=include_all_fields)
+    return await get_client().get_week_day_by_number(token, _DAY_NAMES[day.lower()], include_all_fields=include_all_fields)
 
 
 # ─── Attachment Tools (metadata only) ────────────────────────────────
@@ -1733,14 +1821,15 @@ def get_week_day_by_number(day: str, include_all_fields: bool = False) -> dict[s
 @mcp.tool(
     tags={"advanced", "openproject"}, annotations=ToolAnnotations(title="Get Attachment By Id", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def get_attachment_by_id(id: int, include_all_fields: bool = False) -> dict[str, Any]:
+async def get_attachment_by_id(id: int, include_all_fields: bool = False, ctx: Context = None) -> dict[str, Any]:
     """Get attachment metadata by ID.
 
     Args:
         id: ID of the resource.
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     token = get_user_token()
-    return get_client().get_attachment_by_id(token, id, include_all_fields=include_all_fields)
+    return await get_client().get_attachment_by_id(token, id, include_all_fields=include_all_fields)
 
 
 # ─── Document Tools ───────────────────────────────────────────────────
@@ -1748,17 +1837,18 @@ def get_attachment_by_id(id: int, include_all_fields: bool = False) -> dict[str,
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="List Documents", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def list_documents(
+async def list_documents(
     page_size: int = 20,
     offset: int = 1,
     project_id: int | None = None,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """List documents (paginated).
 
     Args:
-        page_size: Number of items per page (Default: 20).
-        offset: Page offset for pagination.
+        page_size: Number of items per page (1-100, Default: 20).
+        offset: Page offset for pagination (>= 1, Default: 1).
         project_id: ID of the project.
         include_all_fields: Default False (common fields only). Set True for all fields.
     """
@@ -1767,7 +1857,7 @@ def list_documents(
     filters = None
     if project_id is not None:
         filters = _json.dumps([{"project": {"operator": "=", "values": [str(project_id)]}}])
-    data = get_client().list_documents(token, 
+    data = await get_client().list_documents(token, 
         page_size=page_size, offset=offset, filters=filters,
         include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False
     )
@@ -1777,24 +1867,26 @@ def list_documents(
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Get Document By Id", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def get_document_by_id(id: int, include_all_fields: bool = False) -> dict[str, Any]:
+async def get_document_by_id(id: int, include_all_fields: bool = False, ctx: Context = None) -> dict[str, Any]:
     """Get a single document by ID.
 
     Args:
         id: ID of the resource.
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     token = get_user_token()
-    return get_client().get_document_by_id(token, id, include_all_fields=include_all_fields)
+    return await get_client().get_document_by_id(token, id, include_all_fields=include_all_fields)
 
 
 @mcp.tool(
     tags={"advanced", "openproject"}, annotations=ToolAnnotations(title="Update Document", readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def update_document(
+async def update_document(
     id: int,
     title: str | None = None,
     description: str | None = None,
     lock_version: int | None = None,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Update a document.
 
@@ -1812,7 +1904,7 @@ def update_document(
         payload["description"] = {"format": "markdown", "raw": description}
     if lock_version is not None:
         payload["lockVersion"] = lock_version
-    return get_client().update_document(token, id, payload, ALLOW_ALL_AGGREGATE)
+    return await get_client().update_document(token, id, payload, include_all_fields=ALLOW_ALL_AGGREGATE)
 
 
 # ─── Emoji Reaction Tools ─────────────────────────────────────────────
@@ -1820,19 +1912,20 @@ def update_document(
 @mcp.tool(
     tags={"advanced", "openproject"}, annotations=ToolAnnotations(title="List Emoji Reactions", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def list_emoji_reactions(activity_id: int) -> dict[str, Any]:
+async def list_emoji_reactions(activity_id: int, include_all_fields: bool = False, ctx: Context = None) -> dict[str, Any]:
     """List emoji reactions on an activity.
 
     Args:
         activity_id: ID of the activity.
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     token = get_user_token()
-    data = get_client().list_emoji_reactions(token, activity_id)
+    data = await get_client().list_emoji_reactions(token, activity_id, include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False)
     return {"items": json_to_toon(data)}
 @mcp.tool(
     tags={"advanced", "openproject"}, annotations=ToolAnnotations(title="Toggle Emoji Reaction", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False)
 )
-def toggle_emoji_reaction(activity_id: int, reaction: str) -> dict[str, Any]:
+async def toggle_emoji_reaction(activity_id: int, reaction: str, ctx: Context = None) -> dict[str, Any]:
     """Toggle an emoji reaction on an activity (add or remove).
 
     Args:
@@ -1840,7 +1933,7 @@ def toggle_emoji_reaction(activity_id: int, reaction: str) -> dict[str, Any]:
         reaction: Emoji reaction string.
     """
     token = get_user_token()
-    return get_client().toggle_emoji_reaction(token, activity_id, reaction)
+    return await get_client().toggle_emoji_reaction(token, activity_id, reaction, include_all_fields=ALLOW_ALL_AGGREGATE)
 
 
 # ─── Wiki Page Link Tools ─────────────────────────────────────────────
@@ -1853,42 +1946,44 @@ def toggle_emoji_reaction(activity_id: int, reaction: str) -> dict[str, Any]:
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Create Reminder", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False)
 )
-def create_reminder(
+async def create_reminder(
     work_package_id: int,
     remind_at: str,
-    note: str = "",
+    note_text: str = "",
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Create a reminder on a work package.
 
     Args:
         work_package_id: ID of the work package.
         remind_at: ISO 8601 format (2026-06-22T15:00:00-04:00).
-        note: Note text.
+        note_text: Note text.
     """
     token = get_user_token()
     payload: dict[str, Any] = {"remindAt": remind_at}
-    if note:
-        payload["note"] = note
-    return get_client().create_reminder(token, work_package_id, payload)
+    if note_text:
+        payload["note"] = note_text
+    return await get_client().create_reminder(token, work_package_id, payload, include_all_fields=ALLOW_ALL_AGGREGATE)
 
 
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="List Reminders", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def list_reminders(
+async def list_reminders(
     page_size: int = 20,
     offset: int = 1,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """List reminders (paginated).
 
     Args:
-        page_size: Number of items per page (Default: 20).
-        offset: Page offset for pagination.
+        page_size: Number of items per page (1-100, Default: 20).
+        offset: Page offset for pagination (>= 1, Default: 1).
         include_all_fields: Default False (common fields only). Set True for all fields.
     """
     token = get_user_token()
-    data = get_client().list_reminders(token, 
+    data = await get_client().list_reminders(token, 
         page_size=page_size, offset=offset, include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False
     )
     return {"items": json_to_toon(data)}
@@ -1897,11 +1992,12 @@ def list_reminders(
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Update Reminder", readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def update_reminder(
+async def update_reminder(
     id: int,
     work_package_id: int | None = None,
     minutes_before: int | None = None,
-    note: str | None = None,
+    note_text: str | None = None,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Update a reminder.
 
@@ -1909,7 +2005,7 @@ def update_reminder(
         id: ID of the resource.
         work_package_id: ID of the work package.
         minutes_before: Minutes before the event to trigger the reminder.
-        note: Note text.
+        note_text: Note text.
     """
     token = get_user_token()
     payload: dict[str, Any] = {}
@@ -1917,22 +2013,22 @@ def update_reminder(
         payload["_links"] = {"workPackage": {"href": f"/api/v3/work_packages/{work_package_id}"}}
     if minutes_before is not None:
         payload["minutesBefore"] = minutes_before
-    if note is not None:
-        payload["notes"] = note
-    return get_client().update_reminder(token, id, payload, ALLOW_ALL_AGGREGATE)
+    if note_text is not None:
+        payload["notes"] = note_text
+    return await get_client().update_reminder(token, id, payload, include_all_fields=ALLOW_ALL_AGGREGATE)
 
 
 @mcp.tool(
-    tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Delete Reminder", readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False)
+    tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Delete Reminder", readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False)
 )
-def delete_reminder(id: int) -> dict[str, Any]:
+async def delete_reminder(id: int, ctx: Context = None) -> dict[str, Any]:
     """Delete a reminder.
 
     Args:
         id: ID of the resource.
     """
     token = get_user_token()
-    return get_client().delete_reminder(token, id)
+    return await get_client().delete_reminder(token, id)
 
 
 # ─── Meeting Tools ────────────────────────────────────────────────────
@@ -1940,17 +2036,18 @@ def delete_reminder(id: int) -> dict[str, Any]:
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="List Meetings", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def list_meetings(
+async def list_meetings(
     page_size: int = 20,
     offset: int = 1,
     project_id: int | None = None,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """List meetings (paginated).
 
     Args:
-        page_size: Number of items per page (Default: 20).
-        offset: Page offset for pagination.
+        page_size: Number of items per page (1-100, Default: 20).
+        offset: Page offset for pagination (>= 1, Default: 1).
         project_id: ID of the project.
         include_all_fields: Default False (common fields only). Set True for all fields.
     """
@@ -1959,7 +2056,7 @@ def list_meetings(
     filters = None
     if project_id is not None:
         filters = _json.dumps([{"project": {"operator": "=", "values": [str(project_id)]}}])
-    data = get_client().list_meetings(token, 
+    data = await get_client().list_meetings(token, 
         page_size=page_size, offset=offset, filters=filters,
         include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False
     )
@@ -1969,13 +2066,14 @@ def list_meetings(
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Create Meeting", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False)
 )
-def create_meeting(
+async def create_meeting(
     title: str,
     project_id: int,
     start_time: str,
     end_time: str,
     location: str = "",
     notify: bool = True,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Create a meeting.
 
@@ -1988,33 +2086,34 @@ def create_meeting(
         notify: true or false (Default: true).
     """
     token = get_user_token()
-    return get_client().create_meeting(token, {
+    return await get_client().create_meeting(token, {
         "title": title,
         "_links": {"project": {"href": f"/api/v3/projects/{project_id}"}},
         "start_time": start_time,
         "end_time": end_time,
         "location": location,
         "notify": notify,
-    }, ALLOW_ALL_AGGREGATE)
+    }, include_all_fields=ALLOW_ALL_AGGREGATE)
 
 
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Get Meeting By Id", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def get_meeting_by_id(id: int, include_all_fields: bool = False) -> dict[str, Any]:
+async def get_meeting_by_id(id: int, include_all_fields: bool = False, ctx: Context = None) -> dict[str, Any]:
     """Get a single meeting by ID.
 
     Args:
         id: ID of the resource.
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     token = get_user_token()
-    return get_client().get_meeting_by_id(token, id, include_all_fields=include_all_fields)
+    return await get_client().get_meeting_by_id(token, id, include_all_fields=include_all_fields)
 
 
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Update Meeting", readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def update_meeting(
+async def update_meeting(
     id: int,
     title: str | None = None,
     start_time: str | None = None,
@@ -2022,6 +2121,7 @@ def update_meeting(
     location: str | None = None,
     notify: bool | None = None,
     lock_version: int | None = None,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Update a meeting.
 
@@ -2039,66 +2139,69 @@ def update_meeting(
     if title is not None:
         payload["title"] = title
     if start_time is not None:
-        payload["startTime"] = start_time
+        payload["start_time"] = start_time
     if end_time is not None:
-        payload["endTime"] = end_time
+        payload["end_time"] = end_time
     if location is not None:
         payload["location"] = location
     if notify is not None:
         payload["notify"] = notify
     if lock_version is not None:
         payload["lockVersion"] = lock_version
-    return get_client().update_meeting(token, id, payload, ALLOW_ALL_AGGREGATE)
+    return await get_client().update_meeting(token, id, payload, include_all_fields=ALLOW_ALL_AGGREGATE)
 
 
 @mcp.tool(
-    tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Delete Meeting", readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False)
+    tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Delete Meeting", readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False)
 )
-def delete_meeting(id: int) -> dict[str, Any]:
+async def delete_meeting(id: int, ctx: Context = None) -> dict[str, Any]:
     """Delete a meeting.
 
     Args:
         id: ID of the resource.
     """
     token = get_user_token()
-    return get_client().delete_meeting(token, id)
+    return await get_client().delete_meeting(token, id)
 
 
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="List Meeting Agenda Items", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def list_meeting_agenda_items(meeting_id: int) -> dict[str, Any]:
+async def list_meeting_agenda_items(meeting_id: int, include_all_fields: bool = False, ctx: Context = None) -> dict[str, Any]:
     """List agenda items for a meeting.
 
     Args:
         meeting_id: ID of the meeting.
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     token = get_user_token()
-    data = get_client().list_meeting_agenda_items(token, meeting_id)
+    data = await get_client().list_meeting_agenda_items(token, meeting_id, include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False)
     return {"items": json_to_toon(data)}
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="List Meeting Sections", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def list_meeting_sections(meeting_id: int) -> dict[str, Any]:
+async def list_meeting_sections(meeting_id: int, include_all_fields: bool = False, ctx: Context = None) -> dict[str, Any]:
     """List sections for a meeting.
 
     Args:
         meeting_id: ID of the meeting.
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     token = get_user_token()
-    data = get_client().list_meeting_sections(token, meeting_id)
+    data = await get_client().list_meeting_sections(token, meeting_id, include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False)
     return {"items": json_to_toon(data)}
 # ─── Meeting Agenda Item Tools ────────────────────────────────────────
 
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Create Meeting Agenda Item", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False)
 )
-def create_meeting_agenda_item(
+async def create_meeting_agenda_item(
     meeting_id: int,
     item_type: str = "simple",
     title: str | None = None,
     duration_in_minutes: int | None = None,
-    notes: str = "",
+    notes_text: str = "",
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Create a meeting agenda item.
 
@@ -2107,7 +2210,7 @@ def create_meeting_agenda_item(
         item_type: simple or work_package (Default: simple).
         title: Title.
         duration_in_minutes: Duration in minutes.
-        notes: Notes text in markdown format.
+        notes_text: Notes text in markdown format.
     """
     token = get_user_token()
     payload: dict[str, Any] = {
@@ -2118,34 +2221,36 @@ def create_meeting_agenda_item(
         payload["title"] = title
     if duration_in_minutes is not None:
         payload["durationInMinutes"] = duration_in_minutes
-    if notes:
-        payload["notes"] = {"format": "markdown", "raw": notes}
-    return get_client().create_meeting_agenda_item(token, payload)
+    if notes_text:
+        payload["notes"] = {"format": "markdown", "raw": notes_text}
+    return await get_client().create_meeting_agenda_item(token, payload, include_all_fields=ALLOW_ALL_AGGREGATE)
 
 
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Get Meeting Agenda Item By Id", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def get_meeting_agenda_item_by_id(meeting_id: int, id: int) -> dict[str, Any]:
+async def get_meeting_agenda_item_by_id(meeting_id: int, id: int, include_all_fields: bool = False, ctx: Context = None) -> dict[str, Any]:
     """Get a single meeting agenda item by ID.
 
     Args:
         meeting_id: ID of the meeting.
         id: ID of the resource.
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     token = get_user_token()
-    return get_client().get_meeting_agenda_item_by_id(token, meeting_id, id)
+    return await get_client().get_meeting_agenda_item_by_id(token, meeting_id, id, include_all_fields=include_all_fields)
 
 
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Update Meeting Agenda Item", readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def update_meeting_agenda_item(
+async def update_meeting_agenda_item(
     id: int,
     title: str | None = None,
     duration_in_minutes: int | None = None,
-    notes: str | None = None,
+    notes_text: str | None = None,
     lock_version: int | None = None,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Update a meeting agenda item.
 
@@ -2153,7 +2258,7 @@ def update_meeting_agenda_item(
         id: ID of the resource.
         title: Title.
         duration_in_minutes: Duration in minutes.
-        notes: Notes text in markdown format.
+        notes_text: Notes text in markdown format.
         lock_version: Lock version for optimistic locking.
     """
     token = get_user_token()
@@ -2162,24 +2267,24 @@ def update_meeting_agenda_item(
         payload["title"] = title
     if duration_in_minutes is not None:
         payload["durationInMinutes"] = duration_in_minutes
-    if notes is not None:
-        payload["notes"] = {"format": "markdown", "raw": notes}
+    if notes_text is not None:
+        payload["notes"] = {"format": "markdown", "raw": notes_text}
     if lock_version is not None:
         payload["lockVersion"] = lock_version
-    return get_client().update_meeting_agenda_item(token, id, payload)
+    return await get_client().update_meeting_agenda_item(token, id, payload, include_all_fields=ALLOW_ALL_AGGREGATE)
 
 
 @mcp.tool(
-    tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Delete Meeting Agenda Item", readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False)
+    tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Delete Meeting Agenda Item", readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False)
 )
-def delete_meeting_agenda_item(id: int) -> dict[str, Any]:
+async def delete_meeting_agenda_item(id: int, ctx: Context = None) -> dict[str, Any]:
     """Delete a meeting agenda item.
 
     Args:
         id: ID of the resource.
     """
     token = get_user_token()
-    return get_client().delete_meeting_agenda_item(token, id)
+    return await get_client().delete_meeting_agenda_item(token, id)
 
 
 # ─── Meeting Section Tools ────────────────────────────────────────────
@@ -2187,10 +2292,11 @@ def delete_meeting_agenda_item(id: int) -> dict[str, Any]:
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Create Meeting Section", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False)
 )
-def create_meeting_section(
+async def create_meeting_section(
     meeting_id: int,
     title: str,
     position: int = 0,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Create a meeting section.
 
@@ -2200,35 +2306,37 @@ def create_meeting_section(
         position: Position index.
     """
     token = get_user_token()
-    return get_client().create_meeting_section(token, {
+    return await get_client().create_meeting_section(token, {
         "title": title,
         "position": position,
         "_links": {"meeting": {"href": f"/api/v3/meetings/{meeting_id}"}},
-    })
+    }, include_all_fields=ALLOW_ALL_AGGREGATE)
 
 
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Get Meeting Section By Id", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def get_meeting_section_by_id(meeting_id: int, id: int) -> dict[str, Any]:
+async def get_meeting_section_by_id(meeting_id: int, id: int, include_all_fields: bool = False, ctx: Context = None) -> dict[str, Any]:
     """Get a single meeting section by ID.
 
     Args:
         meeting_id: ID of the meeting.
         id: ID of the resource.
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     token = get_user_token()
-    return get_client().get_meeting_section_by_id(token, meeting_id, id)
+    return await get_client().get_meeting_section_by_id(token, meeting_id, id, include_all_fields=include_all_fields)
 
 
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Update Meeting Section", readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def update_meeting_section(
+async def update_meeting_section(
     id: int,
     title: str | None = None,
     position: int | None = None,
     lock_version: int | None = None,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Update a meeting section.
 
@@ -2246,20 +2354,20 @@ def update_meeting_section(
         payload["position"] = position
     if lock_version is not None:
         payload["lockVersion"] = lock_version
-    return get_client().update_meeting_section(token, id, payload)
+    return await get_client().update_meeting_section(token, id, payload, include_all_fields=ALLOW_ALL_AGGREGATE)
 
 
 @mcp.tool(
-    tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Delete Meeting Section", readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False)
+    tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Delete Meeting Section", readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False)
 )
-def delete_meeting_section(id: int) -> dict[str, Any]:
+async def delete_meeting_section(id: int, ctx: Context = None) -> dict[str, Any]:
     """Delete a meeting section.
 
     Args:
         id: ID of the resource.
     """
     token = get_user_token()
-    return get_client().delete_meeting_section(token, id)
+    return await get_client().delete_meeting_section(token, id)
 
 
 # ─── Recurring Meeting Tools ──────────────────────────────────────────
@@ -2267,17 +2375,18 @@ def delete_meeting_section(id: int) -> dict[str, Any]:
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="List Recurring Meetings", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def list_recurring_meetings(
+async def list_recurring_meetings(
     page_size: int = 20,
     offset: int = 1,
     project_id: int | None = None,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """List recurring meetings (paginated).
 
     Args:
-        page_size: Number of items per page (Default: 20).
-        offset: Page offset for pagination.
+        page_size: Number of items per page (1-100, Default: 20).
+        offset: Page offset for pagination (>= 1, Default: 1).
         project_id: ID of the project.
         include_all_fields: Default False (common fields only). Set True for all fields.
     """
@@ -2286,7 +2395,7 @@ def list_recurring_meetings(
     filters = None
     if project_id is not None:
         filters = _json.dumps([{"project": {"operator": "=", "values": [str(project_id)]}}])
-    data = get_client().list_recurring_meetings(token, 
+    data = await get_client().list_recurring_meetings(token, 
         page_size=page_size, offset=offset, filters=filters,
         include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False
     )
@@ -2296,16 +2405,16 @@ def list_recurring_meetings(
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Create Recurring Meeting", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False)
 )
-def create_recurring_meeting(
+async def create_recurring_meeting(
     project_id: int,
     title: str,
     frequency: str,
     start_time: str,
     end_time: str,
-    days: list[str] | None = None,
     interval_value: int = 1,
     count_limit: int | None = None,
     end_date: str | None = None,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Create a recurring meeting.
 
@@ -2315,10 +2424,9 @@ def create_recurring_meeting(
         frequency: daily, working_days, weekly, monthly_day_of_month, or monthly_nth_weekday.
         start_time: ISO 8601 format (2026-06-22T15:00:00-04:00).
         end_time: ISO 8601 format (2026-06-22T15:00:00-04:00).
-        days: Days of the week (Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, or Sunday).
         interval_value: Every Nth occurrence (Default: 1).
         count_limit: Maximum number of occurrences.
-        end_date: Date in YYYY-MM-DD format (2026-12-31).
+        end_date: ISO 8601 date format (2026-06-22).
     """
     token = get_user_token()
     payload: dict[str, Any] = {
@@ -2327,34 +2435,33 @@ def create_recurring_meeting(
         "_links": {"project": {"href": f"/api/v3/projects/{project_id}"}},
         "start_time": start_time,
         "end_time": end_time,
-        "intervalValue": interval_value,
+        "interval_value": interval_value,
     }
-    if days is not None:
-        payload["days"] = [_DAY_NAMES[d.lower()] for d in days]
     if count_limit is not None:
-        payload["countLimit"] = count_limit
+        payload["count_limit"] = count_limit
     if end_date is not None:
-        payload["endDate"] = end_date
-    return get_client().create_recurring_meeting(token, payload, ALLOW_ALL_AGGREGATE)
+        payload["end_date"] = end_date
+    return await get_client().create_recurring_meeting(token, payload, include_all_fields=ALLOW_ALL_AGGREGATE)
 
 
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Get Recurring Meeting By Id", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def get_recurring_meeting_by_id(id: int, include_all_fields: bool = False) -> dict[str, Any]:
+async def get_recurring_meeting_by_id(id: int, include_all_fields: bool = False, ctx: Context = None) -> dict[str, Any]:
     """Get a single recurring meeting by ID.
 
     Args:
         id: ID of the resource.
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     token = get_user_token()
-    return get_client().get_recurring_meeting_by_id(token, id, include_all_fields=include_all_fields)
+    return await get_client().get_recurring_meeting_by_id(token, id, include_all_fields=include_all_fields)
 
 
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Update Recurring Meeting", readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def update_recurring_meeting(
+async def update_recurring_meeting(
     id: int,
     title: str | None = None,
     frequency: str | None = None,
@@ -2362,6 +2469,7 @@ def update_recurring_meeting(
     end_time: str | None = None,
     interval_value: int | None = None,
     lock_version: int | None = None,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Update a recurring meeting.
 
@@ -2381,27 +2489,27 @@ def update_recurring_meeting(
     if frequency is not None:
         payload["frequency"] = frequency
     if start_time is not None:
-        payload["startTime"] = start_time
+        payload["start_time"] = start_time
     if end_time is not None:
-        payload["endTime"] = end_time
+        payload["end_time"] = end_time
     if interval_value is not None:
-        payload["intervalValue"] = interval_value
+        payload["interval_value"] = interval_value
     if lock_version is not None:
         payload["lockVersion"] = lock_version
-    return get_client().update_recurring_meeting(token, id, payload, ALLOW_ALL_AGGREGATE)
+    return await get_client().update_recurring_meeting(token, id, payload, include_all_fields=ALLOW_ALL_AGGREGATE)
 
 
 @mcp.tool(
-    tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Delete Recurring Meeting", readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False)
+    tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Delete Recurring Meeting", readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False)
 )
-def delete_recurring_meeting(id: int) -> dict[str, Any]:
+async def delete_recurring_meeting(id: int, ctx: Context = None) -> dict[str, Any]:
     """Delete a recurring meeting.
 
     Args:
         id: ID of the resource.
     """
     token = get_user_token()
-    return get_client().delete_recurring_meeting(token, id)
+    return await get_client().delete_recurring_meeting(token, id)
 
 
 # ─── Time Entry Tools ─────────────────────────────────────────────────
@@ -2409,18 +2517,19 @@ def delete_recurring_meeting(id: int) -> dict[str, Any]:
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="List Time Entries", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def list_time_entries(
+async def list_time_entries(
     page_size: int = 20,
     offset: int = 1,
     project_id: int | None = None,
     work_package_id: int | None = None,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """List time entries (paginated).
 
     Args:
-        page_size: Number of items per page (Default: 20).
-        offset: Page offset for pagination.
+        page_size: Number of items per page (1-100, Default: 20).
+        offset: Page offset for pagination (>= 1, Default: 1).
         project_id: ID of the project.
         work_package_id: ID of the work package.
         include_all_fields: Default False (common fields only). Set True for all fields.
@@ -2433,7 +2542,7 @@ def list_time_entries(
     if work_package_id is not None:
         filters.append({"workPackage": {"operator": "=", "values": [str(work_package_id)]}})
     filter_str = _json.dumps(filters) if filters else None
-    data = get_client().list_time_entries(token, 
+    data = await get_client().list_time_entries(token, 
         page_size=page_size, offset=offset, filters=filter_str,
         include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False
     )
@@ -2443,22 +2552,23 @@ def list_time_entries(
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Create Time Entry", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False)
 )
-def create_time_entry(
+async def create_time_entry(
     project_id: int,
     hours: str,
     work_package_id: int | None = None,
     activity_id: int | None = None,
     spent_on: str | None = None,
     comment: str = "",
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Create a time entry.
 
     Args:
         project_id: ID of the project.
-        hours: Time spent in ISO 8601 duration format (e.g. PT2H30M).
+        hours: ISO 8601 duration (e.g. PT45M).
         work_package_id: ID of the work package.
         activity_id: ID of the activity.
-        spent_on: Date in YYYY-MM-DD format (2026-12-31).
+        spent_on: ISO 8601 date format (2026-06-22).
         comment: Comment text.
     """
     token = get_user_token()
@@ -2475,38 +2585,40 @@ def create_time_entry(
         payload["spentOn"] = spent_on
     if comment:
         payload["comment"] = {"format": "markdown", "raw": comment}
-    return get_client().create_time_entry(token, payload, ALLOW_ALL_AGGREGATE)
+    return await get_client().create_time_entry(token, payload, include_all_fields=ALLOW_ALL_AGGREGATE)
 
 
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Get Time Entry By Id", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def get_time_entry_by_id(id: int, include_all_fields: bool = False) -> dict[str, Any]:
+async def get_time_entry_by_id(id: int, include_all_fields: bool = False, ctx: Context = None) -> dict[str, Any]:
     """Get a single time entry by ID.
 
     Args:
         id: ID of the resource.
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     token = get_user_token()
-    return get_client().get_time_entry_by_id(token, id, include_all_fields=include_all_fields)
+    return await get_client().get_time_entry_by_id(token, id, include_all_fields=include_all_fields)
 
 
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Update Time Entry", readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def update_time_entry(
+async def update_time_entry(
     id: int,
     hours: str | None = None,
     spent_on: str | None = None,
     comment: str | None = None,
     lock_version: int | None = None,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Update a time entry.
 
     Args:
         id: ID of the resource.
-        hours: Time spent in ISO 8601 duration format (e.g. PT2H30M).
-        spent_on: Date in YYYY-MM-DD format (2026-12-31).
+        hours: ISO 8601 duration (e.g. PT45M).
+        spent_on: ISO 8601 date format (2026-06-22).
         comment: Comment text.
         lock_version: Lock version for optimistic locking.
     """
@@ -2520,20 +2632,20 @@ def update_time_entry(
         payload["comment"] = {"format": "markdown", "raw": comment}
     if lock_version is not None:
         payload["lockVersion"] = lock_version
-    return get_client().update_time_entry(token, id, payload, ALLOW_ALL_AGGREGATE)
+    return await get_client().update_time_entry(token, id, payload, include_all_fields=ALLOW_ALL_AGGREGATE)
 
 
 @mcp.tool(
-    tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Delete Time Entry", readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False)
+    tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Delete Time Entry", readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False)
 )
-def delete_time_entry(id: int) -> dict[str, Any]:
+async def delete_time_entry(id: int, ctx: Context = None) -> dict[str, Any]:
     """Delete a time entry.
 
     Args:
         id: ID of the resource.
     """
     token = get_user_token()
-    return get_client().delete_time_entry(token, id)
+    return await get_client().delete_time_entry(token, id)
 
 
 # ─── News Tools ───────────────────────────────────────────────────────
@@ -2541,17 +2653,18 @@ def delete_time_entry(id: int) -> dict[str, Any]:
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="List News", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def list_news(
+async def list_news(
     page_size: int = 20,
     offset: int = 1,
     project_id: int | None = None,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """List news items (paginated).
 
     Args:
-        page_size: Number of items per page (Default: 20).
-        offset: Page offset for pagination.
+        page_size: Number of items per page (1-100, Default: 20).
+        offset: Page offset for pagination (>= 1, Default: 1).
         project_id: ID of the project.
         include_all_fields: Default False (common fields only). Set True for all fields.
     """
@@ -2560,7 +2673,7 @@ def list_news(
     filters = None
     if project_id is not None:
         filters = _json.dumps([{"project": {"operator": "=", "values": [str(project_id)]}}])
-    data = get_client().list_news(token, 
+    data = await get_client().list_news(token, 
         page_size=page_size, offset=offset, filters=filters,
         include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False
     )
@@ -2570,11 +2683,12 @@ def list_news(
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Create News", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False)
 )
-def create_news(
+async def create_news(
     project_id: int,
     title: str,
     summary: str = "",
     description: str = "",
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Create a news item.
 
@@ -2593,31 +2707,33 @@ def create_news(
         payload["summary"] = summary
     if description:
         payload["description"] = {"format": "markdown", "raw": description}
-    return get_client().create_news(token, payload, ALLOW_ALL_AGGREGATE)
+    return await get_client().create_news(token, payload, include_all_fields=ALLOW_ALL_AGGREGATE)
 
 
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Get News By Id", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def get_news_by_id(id: int, include_all_fields: bool = False) -> dict[str, Any]:
+async def get_news_by_id(id: int, include_all_fields: bool = False, ctx: Context = None) -> dict[str, Any]:
     """Get a single news item by ID.
 
     Args:
         id: ID of the resource.
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     token = get_user_token()
-    return get_client().get_news_by_id(token, id, include_all_fields=include_all_fields)
+    return await get_client().get_news_by_id(token, id, include_all_fields=include_all_fields)
 
 
 @mcp.tool(
     tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Update News", readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def update_news(
+async def update_news(
     id: int,
     title: str | None = None,
     summary: str | None = None,
     description: str | None = None,
     lock_version: int | None = None,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Update a news item.
 
@@ -2638,20 +2754,20 @@ def update_news(
         payload["description"] = {"format": "markdown", "raw": description}
     if lock_version is not None:
         payload["lockVersion"] = lock_version
-    return get_client().update_news(token, id, payload, ALLOW_ALL_AGGREGATE)
+    return await get_client().update_news(token, id, payload, include_all_fields=ALLOW_ALL_AGGREGATE)
 
 
 @mcp.tool(
-    tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Delete News", readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False)
+    tags={"primary", "openproject"}, annotations=ToolAnnotations(title="Delete News", readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False)
 )
-def delete_news(id: int) -> dict[str, Any]:
+async def delete_news(id: int, ctx: Context = None) -> dict[str, Any]:
     """Delete a news item.
 
     Args:
         id: ID of the resource.
     """
     token = get_user_token()
-    return get_client().delete_news(token, id)
+    return await get_client().delete_news(token, id)
 
 
 # ─── Grid Tools ───────────────────────────────────────────────────────
@@ -2659,20 +2775,21 @@ def delete_news(id: int) -> dict[str, Any]:
 @mcp.tool(
     tags={"advanced", "openproject"}, annotations=ToolAnnotations(title="List Grids", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def list_grids(
+async def list_grids(
     page_size: int = 20,
     offset: int = 1,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """List grids (paginated).
 
     Args:
-        page_size: Number of items per page (Default: 20).
-        offset: Page offset for pagination.
+        page_size: Number of items per page (1-100, Default: 20).
+        offset: Page offset for pagination (>= 1, Default: 1).
         include_all_fields: Default False (common fields only). Set True for all fields.
     """
     token = get_user_token()
-    data = get_client().list_grids(token, 
+    data = await get_client().list_grids(token, 
         page_size=page_size, offset=offset, include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False
     )
     return {"items": json_to_toon(data)}
@@ -2681,11 +2798,12 @@ def list_grids(
 @mcp.tool(
     tags={"advanced", "openproject"}, annotations=ToolAnnotations(title="Create Grid", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False)
 )
-def create_grid(
+async def create_grid(
     page: str,
     row_count: int = 3,
     column_count: int = 2,
     scope_href: str | None = None,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Create a grid.
 
@@ -2705,31 +2823,33 @@ def create_grid(
     }
     if scope_href:
         payload["_links"] = {"scope": {"href": scope_href, "type": "text/html"}}
-    return get_client().create_grid(token, payload, ALLOW_ALL_AGGREGATE)
+    return await get_client().create_grid(token, payload, include_all_fields=ALLOW_ALL_AGGREGATE)
 
 
 @mcp.tool(
     tags={"advanced", "openproject"}, annotations=ToolAnnotations(title="Get Grid By Id", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def get_grid_by_id(id: int, include_all_fields: bool = False) -> dict[str, Any]:
+async def get_grid_by_id(id: int, include_all_fields: bool = False, ctx: Context = None) -> dict[str, Any]:
     """Get a single grid by ID.
 
     Args:
         id: ID of the resource.
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     token = get_user_token()
-    return get_client().get_grid_by_id(token, id, include_all_fields=include_all_fields)
+    return await get_client().get_grid_by_id(token, id, include_all_fields=include_all_fields)
 
 
 @mcp.tool(
     tags={"advanced", "openproject"}, annotations=ToolAnnotations(title="Update Grid", readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def update_grid(
+async def update_grid(
     id: int,
     page: str | None = None,
     row_count: int | None = None,
     widgets: list[GridWidget] | None = None,
     lock_version: int | None = None,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Update a grid.
 
@@ -2737,33 +2857,40 @@ def update_grid(
         id: ID of the resource.
         page: Page identifier (e.g. overview, project-overview, my_page).
         row_count: Number of rows.
-        widgets: List of grid widget configurations.
+        widgets: List of grid widget configurations. Example: [{"row": 1, "column": 1, "identifier": "work_packages_table", "start_row": 1, "end_row": 2, "start_column": 1, "end_column": 2}] Each widget is an object with:
+            - row (int): Row position (1-indexed)
+            - column (int): Column position (1-indexed)
+            - identifier (str): Widget type: work_packages_table, work_packages_graph, work_packages_calendar, work_packages_overview, work_package_query, project_description, project_status, subprojects, time_entries_list, members, news, documents, or custom_text
+            - start_row (int): Start row for widget span
+            - end_row (int): End row for widget span
+            - start_column (int): Start column for widget span
+            - end_column (int): End column for widget span
         lock_version: Lock version for optimistic locking.
     """
     token = get_user_token()
     payload: dict[str, Any] = {}
     if page is not None:
-        payload["page"] = page
+        payload["name"] = page
     if row_count is not None:
         payload["rowCount"] = row_count
     if widgets is not None:
         payload["widgets"] = _build_widgets_payload(widgets)
     if lock_version is not None:
         payload["lockVersion"] = lock_version
-    return get_client().update_grid(token, id, payload, ALLOW_ALL_AGGREGATE)
+    return await get_client().update_grid(token, id, payload, include_all_fields=ALLOW_ALL_AGGREGATE)
 
 
 @mcp.tool(
-    tags={"advanced", "openproject"}, annotations=ToolAnnotations(title="Delete Grid", readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False)
+    tags={"advanced", "openproject"}, annotations=ToolAnnotations(title="Delete Grid", readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False)
 )
-def delete_grid(id: int) -> dict[str, Any]:
+async def delete_grid(id: int, ctx: Context = None) -> dict[str, Any]:
     """Delete a grid.
 
     Args:
         id: ID of the resource.
     """
     token = get_user_token()
-    return get_client().delete_grid(token, id)
+    return await get_client().delete_grid(token, id)
 
 
 # ─── Job Status ────────────────────────────────────────────────────────
@@ -2771,14 +2898,14 @@ def delete_grid(id: int) -> dict[str, Any]:
 @mcp.tool(
     tags={"advanced", "openproject"}, annotations=ToolAnnotations(title="Get Job Status", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def get_job_status(job_id: str) -> dict[str, Any]:
+async def get_job_status(job_id: str, ctx: Context = None) -> dict[str, Any]:
     """Get the status of an async job.
 
     Args:
         job_id: ID of the async job.
     """
     token = get_user_token()
-    return get_client().get_job_status(token, job_id)
+    return await get_client().get_job_status(token, job_id)
 
 
 # ─── Health check ─────────────────────────────────────────────────────
@@ -2786,7 +2913,7 @@ def get_job_status(job_id: str) -> dict[str, Any]:
 @mcp.tool(
     tags={"advanced", "openproject"}, annotations=ToolAnnotations(title="Health Check", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-def health_check() -> dict[str, str]:
+async def health_check(ctx: Context = None) -> dict[str, str]:
     """Basic server health check."""
     token = get_user_token()
     return {"status": "ok"}
@@ -2795,17 +2922,47 @@ def health_check() -> dict[str, str]:
 # ─── Main entry point ─────────────────────────────────────────────────
 
 def main() -> None:
+    import sys
     import uvicorn
-    port = MCP_SERVER_PORT
+    from urllib.parse import urlparse
+
+    base_url = os.getenv("OPENPROJECT_BASE_URL", "").strip()
+    if not base_url:
+        print("ERROR: OPENPROJECT_BASE_URL environment variable is required", file=sys.stderr)
+        print("Example: export OPENPROJECT_BASE_URL=http://openproject-web:8080", file=sys.stderr)
+        sys.exit(1)
+    parsed = urlparse(base_url)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        print(f"ERROR: OPENPROJECT_BASE_URL must be an http:// or https:// origin, got {base_url!r}", file=sys.stderr)
+        sys.exit(1)
+    public_url = os.getenv("OPENPROJECT_PUBLIC_URL", "").strip()
+    if public_url:
+        parsed_public = urlparse(public_url)
+        if parsed_public.scheme not in ("http", "https") or not parsed_public.netloc:
+            print(f"ERROR: OPENPROJECT_PUBLIC_URL must be an http:// or https:// origin, got {public_url!r}", file=sys.stderr)
+            sys.exit(1)
+
+    port_env = os.getenv("MCP_SERVER_PORT")
+    if not port_env:
+        print("ERROR: MCP_SERVER_PORT environment variable is required", file=sys.stderr)
+        print("Example: export MCP_SERVER_PORT=6893", file=sys.stderr)
+        sys.exit(1)
+    try:
+        port = int(port_env)
+        if not (1 <= port <= 65535):
+            raise ValueError("out of range")
+    except ValueError:
+        print(f"ERROR: MCP_SERVER_PORT must be an integer between 1 and 65535, got {port_env!r}", file=sys.stderr)
+        sys.exit(1)
+
     if IS_STATEFUL:
-        app = mcp.http_app()
+        app = mcp.http_app(path="/mcp", json_response=True)
     else:
-        app = mcp.http_app(stateless_http=True)
+        app = mcp.http_app(path="/mcp", json_response=True, stateless_http=True)
     app = AuthMiddleware(app)
-    print(f"Starting OpenProject MCP server on port {port} {'stateful' if IS_STATEFUL else 'stateless'}")
+    print(f"Starting OpenProject MCP server on http://0.0.0.0:{port}/mcp {'stateful' if IS_STATEFUL else 'stateless'}")
     uvicorn.run(app, host="0.0.0.0", port=port, log_level="info")
 
 
 if __name__ == "__main__":
     main()
-    token = get_user_token()

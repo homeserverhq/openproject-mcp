@@ -29,6 +29,7 @@ with full CRUD, workflow, and relationship management.
 | Variable | Required | Description |
 |----------|----------|-------------|
 | `OPENPROJECT_BASE_URL` | Yes | Docker-internal URL of the OpenProject API (e.g. `http://openproject-web:8080`). |
+| `OPENPROJECT_PUBLIC_URL` | Yes | Public origin (scheme + host[:port], optional path prefix) used for client-facing URLs; implemented on every server and defaults to `OPENPROJECT_BASE_URL` when unset (e.g. `https://openproject.example.com`). |
 | `MCP_SERVER_PORT` | Yes | Port number the MCP server listens on |
 | `ALLOW_ALL_AGGREGATE` | No | When `true`, aggregate listing tools honor the `include_all_fields` parameter. When `false` (default), the parameter is silently forced to `False` for aggregate list operations. |
 | `IS_STATEFUL` | No | When `true`, uses stateful Streamable HTTP with session tracking. When `false` (default), uses stateless mode. |
@@ -43,6 +44,7 @@ with full CRUD, workflow, and relationship management.
 3. Run the server:
     ```bash
     export OPENPROJECT_BASE_URL=http://openproject-web:8080
+    export OPENPROJECT_PUBLIC_URL=https://openproject.example.com
     export MCP_SERVER_PORT=80
     python -m src.main
     ```
@@ -55,8 +57,10 @@ Build and run the server using Docker:
 docker build -t openproject-mcp:latest .
 docker run -d --name openproject-mcp \
     -e OPENPROJECT_BASE_URL="http://openproject-web:8080" \
+    -e OPENPROJECT_PUBLIC_URL="https://openproject.example.com" \
     -e MCP_SERVER_PORT=80 \
     -e ALLOW_ALL_AGGREGATE=false \
+    -p 80:80 \
     openproject-mcp:latest
 ```
 
@@ -64,10 +68,12 @@ The MCP server serves at `http://openproject-mcp:80/mcp` (Streamable HTTP).
 
 ## ⚠️ Important Notes
 
-- **📋 `include_all_fields`** — The `include_all_fields` parameter (available
-  on all `get_*` and `list_*` tools) controls whether all available fields
-  are included in responses. Defaults to `False` for performance; set to
-  `True` only when additional fields are needed.
+- **📋 `include_all_fields`** — Available on record GET and list tools that
+  return records; controls whether all available fields are included in
+  responses (defaults to `False`). Single-record GETs pass it through directly;
+  aggregate list tools honor it only when `ALLOW_ALL_AGGREGATE=true`. It is not
+  exposed on create/update/delete tools (create/update responses follow the
+  `ALLOW_ALL_AGGREGATE` gate).
 - **🔒 `ALLOW_ALL_AGGREGATE`** — Controls whether aggregate listing tools respect the `include_all_fields` parameter. When set to `false` (default), all aggregate list operations silently return only default fields regardless of the caller's request.
 - **⚡ TOON Compression** — All bulk list responses are automatically
   compressed using TOON to reduce token consumption by 30–60%.
