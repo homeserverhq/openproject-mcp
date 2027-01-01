@@ -30,7 +30,10 @@ _DURATION_RE = re.compile(
 )
 
 _DATETIME_FIELDS = {"startTime", "endTime", "remindAt", "start_time", "end_time"}
-_DATE_FIELDS = {"startDate", "dueDate", "endDate", "spentOn", "fixedDate", "date"}
+_DATE_FIELDS = {
+    "startDate", "dueDate", "endDate", "spentOn", "fixedDate", "date",
+    "date_from", "date_to", "end_date",
+}
 _DURATION_FIELDS = {"estimatedTime", "duration", "hours"}
 
 
@@ -736,6 +739,7 @@ class OpenProjectClient:
         return data
 
     async def get_non_working_day_by_date(self, api_key: str, date: str, include_all_fields: bool = False) -> dict[str, Any]:
+        date = _normalize_date(date)
         data = await self.get(api_key, f"/days/non_working/{date}")
         if not include_all_fields:
             data = _filter_fields(data, COMMON_FIELDS["non_working_day"])
@@ -973,7 +977,7 @@ class OpenProjectClient:
         end_date = body.pop("end_date", body.pop("endDate", None))
         if end_date is not None and not isinstance(end_date, dict):
             body["endAfter"] = "specific_date"
-            body["endDate"] = end_date
+            body["endDate"] = _normalize_date(end_date)
         elif count_limit is not None:
             body["endAfter"] = "iterations"
             body["iterations"] = count_limit

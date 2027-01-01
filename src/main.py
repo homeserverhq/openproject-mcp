@@ -12,7 +12,7 @@ from mcp.types import ToolAnnotations
 
 from toon_mcp import json_to_toon
 
-from src.client import OpenProjectClient, ALLOW_ALL_AGGREGATE
+from src.client import OpenProjectClient, ALLOW_ALL_AGGREGATE, _normalize_date
 
 IS_STATEFUL = os.getenv("IS_STATEFUL", "false").lower() in ("true", "1", "yes")
 
@@ -1722,6 +1722,10 @@ async def list_days(
     filters: list[dict[str, Any]] = []
     if working is not None:
         filters.append({"working": {"operator": "=", "values": ["t" if working else "f"]}})
+    if date_from is not None:
+        date_from = _normalize_date(date_from)
+    if date_to is not None:
+        date_to = _normalize_date(date_to)
     if date_from is not None and date_to is not None:
         filters.append({"date": {"operator": "<>d", "values": [date_from, date_to]}})
     filter_str = _json.dumps(filters) if filters else None
@@ -1755,6 +1759,10 @@ async def list_non_working_days(
     token = get_user_token()
     import json as _json
     filters: list[dict[str, Any]] = []
+    if date_from is not None:
+        date_from = _normalize_date(date_from)
+    if date_to is not None:
+        date_to = _normalize_date(date_to)
     if date_from is not None and date_to is not None:
         filters.append({"date": {"operator": "<>d", "values": [date_from, date_to]}})
     filter_str = _json.dumps(filters) if filters else None

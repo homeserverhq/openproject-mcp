@@ -52,6 +52,36 @@ def date_duration_datetime_classes(sc: Scenario) -> None:
     }, contains=("Invalid date", "ISO 8601 date", "date"))
     sc.call("delete version", "delete_version", {"id": int(version_id)})
 
+    sc.expect_error("reject datetime in list_days date_from", "list_days", {
+        "date_from": "2026-06-22T00:00:00Z", "date_to": "2026-06-30",
+    }, contains=("Invalid date", "ISO 8601 date", "date"))
+    sc.expect_error("reject space datetime in list_days date_to", "list_days", {
+        "date_from": "2026-06-01", "date_to": "2026-06-30 00:00:00",
+    }, contains=("Invalid date", "ISO 8601 date", "date"))
+    sc.expect_error("reject epoch in list_days date_from", "list_days", {
+        "date_from": "1719000000", "date_to": "2026-06-30",
+    }, contains=("Invalid date", "ISO 8601 date", "date"))
+    sc.expect_error("reject datetime in list_non_working_days date_from",
+                    "list_non_working_days", {
+        "date_from": "2026-06-22T00:00:00Z", "date_to": "2026-06-30",
+    }, contains=("Invalid date", "ISO 8601 date", "date"))
+    sc.expect_error("reject space datetime in list_non_working_days date_to",
+                    "list_non_working_days", {
+        "date_from": "2026-01-01", "date_to": "2026-06-30 00:00:00",
+    }, contains=("Invalid date", "ISO 8601 date", "date"))
+    sc.expect_error("reject datetime in get_non_working_day_by_date",
+                    "get_non_working_day_by_date", {
+        "date": "2026-06-22T00:00:00Z",
+    }, contains=("Invalid date", "ISO 8601 date", "date"))
+    sc.expect_error("reject epoch in get_non_working_day_by_date",
+                    "get_non_working_day_by_date", {
+        "date": "1719000000",
+    }, contains=("Invalid date", "ISO 8601 date", "date"))
+    sc.expect_error("reject invalid string in get_non_working_day_by_date",
+                    "get_non_working_day_by_date", {
+        "date": "not-a-date",
+    }, contains=("Invalid date", "ISO 8601 date", "date"))
+
     # Date-only and duration on work package; returned timestamps are ISO 8601.
     wp_id = make_work_package(
         sc, project_id, meta, "dates-wp",
@@ -71,6 +101,9 @@ def date_duration_datetime_classes(sc: Scenario) -> None:
         if value is not None:
             require(is_iso_datetime(str(value)),
                     f"work package {key} is not ISO 8601 with offset: {value!r}")
+    sc.expect_error("reject invalid duration on work package", "update_work_package", {
+        "id": int(wp_id), "estimated_time": "45 minutes",
+    }, contains=("Invalid duration", "ISO 8601 duration", "duration"))
 
     # Duration and date-only via time entries.
     entry = sc.call("create time entry with duration", "create_time_entry", {
@@ -95,6 +128,9 @@ def date_duration_datetime_classes(sc: Scenario) -> None:
     sc.expect_error("reject datetime in spent_on", "update_time_entry", {
         "id": int(entry_id), "spent_on": "2026-06-22T00:00:00Z",
     }, contains=("Invalid date", "ISO 8601 date", "date"))
+    sc.expect_error("reject invalid duration on time entry", "update_time_entry", {
+        "id": int(entry_id), "hours": "45 minutes",
+    }, contains=("Invalid duration", "ISO 8601 duration", "duration"))
     sc.call("update time entry valid", "update_time_entry", {
         "id": int(entry_id), "hours": "PT1H30M", "spent_on": "2026-06-23",
     })
@@ -158,10 +194,45 @@ def date_duration_datetime_classes(sc: Scenario) -> None:
         "frequency": "weekly",
         "start_time": "2030-07-01T10:00:00+00:00",
         "end_time": "2030-07-01T11:00:00+00:00",
+        "end_date": "2030-12-31",
     })
     recurring_id = first_id(recurring)
     sc.own(recurring_id)
     sc.cleanup("delete_recurring_meeting", {"id": int(recurring_id)})
+    recurring_full = as_dict(sc.call("get recurring meeting dates",
+                                     "get_recurring_meeting_by_id", {
+        "id": int(recurring_id), "include_all_fields": True,
+    }))
+    end_date = recurring_full.get("endDate")
+    if end_date is not None:
+        require(is_date_only(str(end_date)),
+                f"recurring meeting endDate is not date-only: {end_date!r}")
+    bad_end = sc.expect_error("reject datetime in recurring end_date",
+                              "create_recurring_meeting", {
+        "project_id": int(project_id),
+        "title": sc.fixture("date-recurring-end-bad"),
+        "frequency": "weekly",
+        "start_time": "2030-07-01T10:00:00+00:00",
+        "end_time": "2030-07-01T11:00:00+00:00",
+        "end_date": "2030-12-31T00:00:00Z",
+    }, contains=("Invalid date", "ISO 8601 date", "date"))
+    if not bad_end.is_error:
+        bad_id = first_id(bad_end)
+        sc.own(bad_id)
+        sc.cleanup("delete_recurring_meeting", {"id": int(bad_id)})
+    bad_epoch = sc.expect_error("reject epoch in recurring end_date",
+                                "create_recurring_meeting", {
+        "project_id": int(project_id),
+        "title": sc.fixture("date-recurring-end-epoch"),
+        "frequency": "weekly",
+        "start_time": "2030-07-01T10:00:00+00:00",
+        "end_time": "2030-07-01T11:00:00+00:00",
+        "end_date": "1893456000",
+    }, contains=("Invalid date", "ISO 8601 date", "date"))
+    if not bad_epoch.is_error:
+        bad_id = first_id(bad_epoch)
+        sc.own(bad_id)
+        sc.cleanup("delete_recurring_meeting", {"id": int(bad_id)})
     sc.expect_error("reject naive recurring start_time", "create_recurring_meeting", {
         "project_id": int(project_id),
         "title": sc.fixture("date-recurring-bad"),

@@ -7,7 +7,7 @@
 | Item | Value |
 |------|-------|
 | MCP port | `MCP_SERVER_PORT` (e.g. 6893) |
-| Internal base URL | `OPENPROJECT_BASE_URL` (e.g. `http://mcpdev-openproject-sel6-web:8080`) |
+| Internal base URL | `OPENPROJECT_BASE_URL` (e.g. `http://${WEB_CONTAINER}:8080`) |
 | Public URL | `OPENPROJECT_PUBLIC_URL` (e.g. `http://openproject.example.test`; defaults to `OPENPROJECT_BASE_URL` when unset) |
 | Auth scheme | Inbound `Authorization: Bearer <api-token>`; client forwards `Basic base64("apikey:<api-token>")` to OpenProject REST API v3 |
 | API quirks | OpenProject API v3 requires `lockVersion` for many updates; meetings take `startTime` + `duration` (the MCP tool accepts `start_time`/`end_time` and converts); recurring meetings require a future start and camelCase API fields; delete endpoints return 404 on repeat except `remove_work_package_watcher` (repeat no-ops); project deletion is async and retried if a project remains `active=false`; no SMTP in dev stack logs harmless mail-job retries;  time-entry/meeting dates are date-only (`YYYY-MM-DD`) or ISO 8601 with offset for datetimes; list endpoints require `pageSize`/`offset` and `list_non_working_days` needs a date filter to return records |
